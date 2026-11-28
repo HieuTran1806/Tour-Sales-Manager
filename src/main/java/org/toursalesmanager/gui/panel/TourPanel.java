@@ -1,5 +1,7 @@
 package org.toursalesmanager.gui.panel;
 
+import org.toursalesmanager.gui.helper.TableLayoutHelper;
+
 import org.toursalesmanager.gui.helper.TableSelectionHelper;
 import lombok.AccessLevel;
 import lombok.experimental.FieldDefaults;
@@ -149,6 +151,7 @@ public class TourPanel extends JPanel {
 
         tableModel = new DefaultTableModel(columns, 0);
         table = new JTable(tableModel);
+        TableLayoutHelper.moneyColumns(table, "Đơn giá");
 
         table.setDefaultEditor(Object.class, null);
 

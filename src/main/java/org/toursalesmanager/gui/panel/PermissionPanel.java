@@ -1,5 +1,7 @@
 package org.toursalesmanager.gui.panel;
 
+import org.toursalesmanager.gui.helper.TableLayoutHelper;
+
 import lombok.AccessLevel;
 import lombok.experimental.FieldDefaults;
 import org.toursalesmanager.bus.AccountPermissionBUS;
@@ -113,6 +115,7 @@ public class PermissionPanel extends JPanel {
             }
         };
         accountTable = new JTable(accountTableModel);
+        TableLayoutHelper.autoFit(accountTable);
         accountTable.setFont(UIFontHelper.TABLE);
         accountTable.setRowHeight(24);
         accountTable.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
@@ -161,6 +164,7 @@ public class PermissionPanel extends JPanel {
         });
 
         permissionTable = new JTable(permissionTableModel);
+        TableLayoutHelper.autoFit(permissionTable);
         permissionTable.setFont(UIFontHelper.TABLE);
         permissionTable.setRowHeight(24);
         permissionTable.getColumnModel().getColumn(COL_GRANTED).setMaxWidth(90);

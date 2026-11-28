@@ -1,5 +1,6 @@
 package org.toursalesmanager.gui.dialog;
 
+import org.toursalesmanager.enums.TourPlanStatus;
 import org.toursalesmanager.gui.helper.WindowHelper;
 
 import com.toedter.calendar.JDateChooser;
@@ -14,7 +15,7 @@ import org.toursalesmanager.dto.TourDTO;
 import org.toursalesmanager.gui.component.ButtonFactory;
 import org.toursalesmanager.gui.helper.AddComponentToForm;
 import org.toursalesmanager.gui.helper.UIColors;
-import org.toursalesmanager.validate.ValidationException;
+import org.toursalesmanager.exception.ValidationException;
 
 import javax.swing.*;
 import javax.swing.event.DocumentEvent;
@@ -259,10 +260,7 @@ public class TourPlanDialog extends JDialog {
     }
 
     private void loadStatusCombobox(){
-        String[] cacTrangThai = {"Sắp khởi hành", "Đang diễn ra", "Đã kết thúc", "Đã hủy"};
-
-        // Đưa mảng vào DefaultComboBoxModel
-        statusModel = new DefaultComboBoxModel<>(cacTrangThai);
+        statusModel = new DefaultComboBoxModel<>(TourPlanStatus.labels());
 
         // Gán model cho ComboBox
         cbStatus = new JComboBox<>(statusModel);

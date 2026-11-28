@@ -1,5 +1,7 @@
 package org.toursalesmanager.gui.panel;
 
+import org.toursalesmanager.gui.helper.TableLayoutHelper;
+
 import org.toursalesmanager.gui.helper.TableSelectionHelper;
 
 import org.toursalesmanager.gui.helper.WindowHelper;
@@ -67,6 +69,7 @@ public class StaffPanel extends JPanel {
         txtSearch = new JTextField();
         jScrollPane1 = new JScrollPane();
         jTable1 = new JTable();
+        TableLayoutHelper.autoFit(jTable1);
         jPanel3 = new JPanel();
         addBtn = new JButton();
         deleteBtn = new JButton();
@@ -243,7 +246,7 @@ public class StaffPanel extends JPanel {
 
     private void loadNhanVienToTable(List<StaffDTO> ls) {
         DefaultTableModel model = (DefaultTableModel) jTable1.getModel();
-        model.setRowCount(0); // Xóa dữ liệu cũ trong bảng
+        model.setRowCount(0);
 
         for(StaffDTO item : ls){
 
