@@ -192,7 +192,15 @@ public class StaffDialog extends JDialog {
                 }
             }
 
-            JOptionPane.showMessageDialog(this, "Đã lưu nhân viên. Mật khẩu tài khoản mặc định: 123456.");
+            if (mode == Mode.ADD) {
+                JOptionPane.showMessageDialog(this,
+                        "Đã thêm nhân viên. Tài khoản đăng nhập: " + idStaff
+                                + "\nMật khẩu ban đầu: " + bus.getLastInitialPassword()
+                                + "\nHãy ghi lại và gửi cho nhân viên, mật khẩu sẽ không hiển thị lại.",
+                        "Tài khoản nhân viên", JOptionPane.INFORMATION_MESSAGE);
+            } else {
+                JOptionPane.showMessageDialog(this, "Đã lưu nhân viên.");
+            }
             dispose(); // đóng dialog sau khi lưu
         });
     }

@@ -1,5 +1,7 @@
 package org.toursalesmanager.gui.panel;
 
+import org.toursalesmanager.gui.helper.TableLayoutHelper;
+
 import org.toursalesmanager.gui.helper.TableSelectionHelper;
 
 import lombok.AccessLevel;
@@ -79,6 +81,7 @@ public class TourPlanDetailPanel extends JDialog {
 
         tableModel = new DefaultTableModel(columns, 0);
         table = new JTable(tableModel);
+        TableLayoutHelper.moneyColumns(table, "Tổng chi", "Tiền ở", "Tiền ăn", "Tiền đi lại");
         table.setDefaultEditor(Object.class, null);
         table.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
         scrollPane = new JScrollPane(table);

@@ -114,6 +114,7 @@ public class TourDiaLog extends JDialog {
 
         // row ddkhoihanh
         txtDiaDiemKhoiHanh = new JTextField();
+        txtDiaDiemKhoiHanh.setEditable(false);
         AddComponentToForm.addFormRow(formPanel, "Địa điểm khởi hành", txtDiaDiemKhoiHanh);
 
         // row maLoaiTour
@@ -153,11 +154,9 @@ public class TourDiaLog extends JDialog {
         cbDiaDiem.setModel(diaDiemModel);
         // set txt DiaDiemKhoiHanh when init
         cbDiaDiem.addActionListener(e -> {
-            LocationDTO selected = (LocationDTO) cbDiaDiem.getSelectedItem();
-            if(selected != null){
-                txtDiaDiemKhoiHanh.setText(selected.getAddress());
-            }
+            updateDepartureLocation();
         });
+        updateDepartureLocation();
         AddComponentToForm.addFormRow(formPanel, "Mã địa điểm", cbDiaDiem);
 
         add(formPanel, BorderLayout.CENTER);
@@ -179,7 +178,7 @@ public class TourDiaLog extends JDialog {
             LocationDTO dd = cbDiaDiem.getItemAt(i);
             if(dd.getIdLocation().equalsIgnoreCase(tourDTO.getIdLocation())){
                 cbDiaDiem.setSelectedIndex(i);
-                txtDiaDiemKhoiHanh.setText(dd.getAddress());
+                updateDepartureLocation();
                 break;
             }
         }
@@ -193,7 +192,9 @@ public class TourDiaLog extends JDialog {
             }
         }
         TourTypeDTO selectedLoaiTour = (TourTypeDTO) cbLoaiTours.getSelectedItem();
-        tourDTO.setIdTourType(selectedLoaiTour.getIdTourType());
+        if (selectedLoaiTour != null) {
+            tourDTO.setIdTourType(selectedLoaiTour.getIdTourType());
+        }
 
         // load image
         txtImgLink.setText(tourDTO.getImgLink());
@@ -207,20 +208,21 @@ public class TourDiaLog extends JDialog {
             );
             jlbPreview.setIcon(new ImageIcon(img));
         }
-
-        //field maDiaDiem
-        for(int i = 0; i < cbDiaDiem.getItemCount(); i++){
-            LocationDTO dd = cbDiaDiem.getItemAt(i);
-            if(dd.getIdLocation().equalsIgnoreCase(tourDTO.getIdLocation())){
-                cbDiaDiem.setSelectedIndex(i);
-                break;
-            }
-        }
     }
 
     private void save(){
         saveBtn = ButtonFactory.create("Lưu", UIColors.SAVE);
         saveBtn.addActionListener(e -> {
+            TourTypeDTO selectedLoaiTour = (TourTypeDTO) cbLoaiTours.getSelectedItem();
+            if (selectedLoaiTour == null) {
+                JOptionPane.showMessageDialog(this, "Vui lòng chọn loại tour");
+                return;
+            }
+            LocationDTO selectedLocation = (LocationDTO) cbDiaDiem.getSelectedItem();
+            if (selectedLocation == null) {
+                JOptionPane.showMessageDialog(this, "Vui lòng chọn địa điểm");
+                return;
+            }
             if(isEmpty(txtTen, txtSoNgay, txtDonGia, txtSoCho, txtDiaDiemKhoiHanh, txtImgLink)){
                 JOptionPane.showMessageDialog(this, "Vui lòng nhập đầy đủ thông tin");
                 return;
@@ -240,9 +242,7 @@ public class TourDiaLog extends JDialog {
             }
 
             if(tourDTO == null){
-                TourTypeDTO selectedLoaiTour = (TourTypeDTO) cbLoaiTours.getSelectedItem();
                 String maLoaiTour = selectedLoaiTour.getIdTourType();
-                LocationDTO selectedLocation = (LocationDTO) cbDiaDiem.getSelectedItem();
                 String maDiaDiem = selectedLocation.getIdLocation();
 
                 TourDTO tourMoi = new TourDTO(
@@ -266,12 +266,10 @@ public class TourDiaLog extends JDialog {
                 tourDTO.setImgLink(txtImgLink.getText());
 
                 // field maLoaiTour
-                TourTypeDTO selectedLoaiTour = (TourTypeDTO) cbLoaiTours.getSelectedItem();
                 String maLoaiTour = selectedLoaiTour.getIdTourType();
                 tourDTO.setIdTourType(maLoaiTour);
 
                 // field maLoaiTour
-                LocationDTO selectedLocation = (LocationDTO) cbDiaDiem.getSelectedItem();
                 String maDiaDiem = selectedLocation.getIdLocation();
                 tourDTO.setIdLocation(maDiaDiem);
 
@@ -330,6 +328,11 @@ public class TourDiaLog extends JDialog {
             }
         }
         return false;
+    }
+
+    private void updateDepartureLocation() {
+        LocationDTO selected = (LocationDTO) cbDiaDiem.getSelectedItem();
+        txtDiaDiemKhoiHanh.setText(selected == null ? "" : selected.getLocationName());
     }
 
     private void requestFocusName(){

@@ -1,6 +1,8 @@
 
 package org.toursalesmanager.gui.panel;
 
+import org.toursalesmanager.gui.helper.TableLayoutHelper;
+
 import lombok.AccessLevel;
 import lombok.experimental.FieldDefaults;
 
@@ -149,6 +151,7 @@ public class InvoiceDetailPanel extends JPanel {
         pnlfooter = new JPanel();
         jScrollPane1 = new JScrollPane();
         tblcthd = new JTable();
+        TableLayoutHelper.moneyColumns(tblcthd, "Giá vé");
 
         setLayout(new java.awt.BorderLayout());
 

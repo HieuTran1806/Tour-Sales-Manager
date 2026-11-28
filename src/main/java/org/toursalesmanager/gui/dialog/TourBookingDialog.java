@@ -1,5 +1,6 @@
 package org.toursalesmanager.gui.dialog;
 
+import org.toursalesmanager.enums.BookingStatus;
 import org.toursalesmanager.gui.helper.WindowHelper;
 
 import com.toedter.calendar.JDateChooser;
@@ -16,7 +17,7 @@ import org.toursalesmanager.gui.component.ButtonFactory;
 import org.toursalesmanager.gui.helper.AddComponentToForm;
 import org.toursalesmanager.gui.helper.UIColors;
 import org.toursalesmanager.login.SessionManager;
-import org.toursalesmanager.validate.ValidationException;
+import org.toursalesmanager.exception.ValidationException;
 
 import javax.swing.*;
 import javax.swing.event.DocumentEvent;
@@ -238,9 +239,7 @@ public class TourBookingDialog extends JDialog {
         AddComponentToForm.addFormRow(formPanel, "Tổng số tiền: ",txtCostTotal);
 
         // row booking status
-        String[]  tourBookingStatus = {"Chờ xác nhận", "Đã xác nhận", "Đã hủy", "Hoàn thành", "Hết hạn"};
-        // hết hạn khi khách hàng không thanh toán/ xác nhận đúng hạn
-        tourBookingStatusCombo = new JComboBox<>(tourBookingStatus);
+        tourBookingStatusCombo = new JComboBox<>(BookingStatus.labels());
         // Phiếu khách hàng tự đặt luôn ở trạng thái chờ nhân viên xác nhận
         if (!selfBooking) {
             AddComponentToForm.addFormRow(formPanel, "Trạng thái phiếu đặt: ",tourBookingStatusCombo);

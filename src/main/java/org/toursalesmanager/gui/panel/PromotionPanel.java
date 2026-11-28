@@ -1,4 +1,6 @@
 package org.toursalesmanager.gui.panel;
+
+import org.toursalesmanager.gui.helper.TableLayoutHelper;
 import lombok.AccessLevel;
 import lombok.experimental.FieldDefaults;
 import org.toursalesmanager.bus.PromotionBUS;
@@ -83,6 +85,7 @@ public class PromotionPanel extends JPanel {
         txtSearch = new JTextField();
         jScrollPane1 = new JScrollPane();
         tblKM = new JTable();
+        TableLayoutHelper.autoFit(tblKM);
         jPanel3 = new JPanel();
         btnAdd = new JButton();
         btnDel = new JButton();

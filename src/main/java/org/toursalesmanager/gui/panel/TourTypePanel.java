@@ -1,5 +1,7 @@
 package org.toursalesmanager.gui.panel;
 
+import org.toursalesmanager.gui.helper.TableLayoutHelper;
+
 import org.toursalesmanager.gui.helper.TableSelectionHelper;
 
 import lombok.AccessLevel;
@@ -114,6 +116,7 @@ public class TourTypePanel extends JPanel {
 
         tableModel = new DefaultTableModel(columns, 0);
         table = new JTable(tableModel);
+        TableLayoutHelper.autoFit(table);
         table.setDefaultEditor(Object.class, null);
 
         rowSorter = new TableRowSorter<>(tableModel);

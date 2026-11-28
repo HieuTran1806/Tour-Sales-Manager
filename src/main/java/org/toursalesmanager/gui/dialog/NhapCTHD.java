@@ -1,6 +1,8 @@
 
 package org.toursalesmanager.gui.dialog;
 
+import org.toursalesmanager.gui.helper.TableLayoutHelper;
+
 import org.toursalesmanager.gui.helper.WindowHelper;
 
 import java.awt.*;
@@ -102,6 +104,7 @@ public class NhapCTHD extends JDialog {
 
         jScrollPane1 = new JScrollPane();
         tblnhapct = new JTable();
+        TableLayoutHelper.moneyColumns(tblnhapct, "Giá vé");
         btnluu = new JButton();
 
         setDefaultCloseOperation(WindowConstants.DISPOSE_ON_CLOSE);

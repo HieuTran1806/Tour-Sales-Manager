@@ -1,16 +1,21 @@
 package org.toursalesmanager.gui.panel;
 
+import org.toursalesmanager.gui.helper.TableLayoutHelper;
+
 import org.toursalesmanager.gui.helper.TableSelectionHelper;
 
 import java.awt.*;
 import java.awt.event.*;
 import java.beans.PropertyChangeEvent;
 import java.beans.PropertyChangeListener;
+import java.text.Normalizer;
 import java.util.ArrayList;
+import java.util.Locale;
 
 import com.toedter.calendar.JDateChooser;
 import lombok.AccessLevel;
 import lombok.experimental.FieldDefaults;
+import org.toursalesmanager.enums.LocationDeleteResult;
 import org.toursalesmanager.enums.Permission;
 import org.toursalesmanager.gui.component.ButtonFactory;
 import org.toursalesmanager.gui.dialog.LocationDialog;
@@ -79,10 +84,34 @@ public class LocationPanel extends JPanel {
 
         ArrayList<LocationDTO> ds = bus.getAllLocations();
         if(ds==null) return;
+        String query = normalizeSearchText(ma);
+        String searchField = String.valueOf(cbtim.getSelectedItem());
         for(LocationDTO dd: ds){
+            String value;
+            if ("Địa chỉ".equals(searchField)) {
+                value = dd.getAddress();
+            } else if ("Quốc gia".equals(searchField)) {
+                value = dd.getNation();
+            } else {
+                value = dd.getLocationName();
+            }
+            if (!normalizeSearchText(value).contains(query)) {
+                continue;
+            }
             model.addRow(new Object[]{
                     dd.getIdLocation(), dd.getLocationName(),dd.getAddress(),dd.getNation()});
         }
+    }
+
+    private String normalizeSearchText(String value) {
+        if (value == null) {
+            return "";
+        }
+        return Normalizer.normalize(value, Normalizer.Form.NFD)
+                .replaceAll("\\p{M}+", "")
+                .replace('đ', 'd')
+                .replace('Đ', 'D')
+                .toLowerCase(Locale.ROOT);
     }
 
     private void initComponents() {
@@ -103,6 +132,7 @@ public class LocationPanel extends JPanel {
         pnltable = new JPanel();
         jScrollPane2 = new JScrollPane();
         tbldd = new JTable();
+        TableLayoutHelper.autoFit(tbldd);
 
         setLayout(new BorderLayout());
 
@@ -237,14 +267,29 @@ public class LocationPanel extends JPanel {
                     return;
                 }
                 if(JOptionPane.showConfirmDialog(this, "Xóa địa điểm?","Xác nhận",JOptionPane.YES_NO_OPTION)==JOptionPane.YES_OPTION){
-                    if(bus.xoaDiaDiem(dd)){
-                        JOptionPane.showMessageDialog(this, "Xóa thành công");
-                        loadData();
-                    }else{
-                        JOptionPane.showMessageDialog(this, "Xóa thất bại");
+                    LocationDeleteResult result = bus.xoaDiaDiem(dd);
+                    switch (result) {
+                        case DELETED ->
+                                JOptionPane.showMessageDialog(this, "Xóa địa điểm thành công.");
+                        case IN_USE ->
+                                JOptionPane.showMessageDialog(this,
+                                        "Không thể xóa địa điểm vì đang có tour sử dụng địa điểm này. "
+                                                + "Vui lòng xử lý các tour liên quan trước.",
+                                        "Không thể xóa địa điểm",
+                                        JOptionPane.WARNING_MESSAGE);
+                        case NOT_FOUND ->
+                                JOptionPane.showMessageDialog(this,
+                                        "Địa điểm không còn tồn tại hoặc đã được xóa.",
+                                        "Không tìm thấy địa điểm",
+                                        JOptionPane.WARNING_MESSAGE);
+                        case FAILED ->
+                                JOptionPane.showMessageDialog(this,
+                                        "Xóa địa điểm thất bại do lỗi hệ thống.",
+                                        "Lỗi",
+                                        JOptionPane.ERROR_MESSAGE);
                     }
+                    loadData();
                 }
-                loadData();
             }else{ // row == -1
                 JOptionPane.showMessageDialog(this, "Vui lòng chọn địa điểm cần xóa");
             }
@@ -254,18 +299,19 @@ public class LocationPanel extends JPanel {
     private void refresh(){
         resetBtn = ButtonFactory.create("Làm mới", UIColors.REFRESH);
         resetBtn.addActionListener(v -> {
+            txttendd.setText("");
             loadData();
         });
     }
 
     private void txtTenDdKeyReleased(KeyEvent evt) {
-        // TODO add your handling code here:
-        String ten = txttendd.getText().trim();
-        loadData( ten);
+        loadData(txttendd.getText().trim());
     }
 
     private void cbTimItemStateChanged(ItemEvent evt) {
-        // TODO add your handling code here:
+        if (evt.getStateChange() != ItemEvent.SELECTED) {
+            return;
+        }
         String chose=cbtim.getSelectedItem().toString().trim();
         if(chose.equals("Ngày thực hiện")){
             txttendd.setVisible(false);
@@ -275,6 +321,7 @@ public class LocationPanel extends JPanel {
             txttendd.setVisible(true);
             txtdate.setVisible(false);
         }
+        loadData(txttendd.getText().trim());
     }
 
     private void txtDatePropertyChange(PropertyChangeEvent evt) {

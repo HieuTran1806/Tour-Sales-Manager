@@ -4,6 +4,7 @@
  */
 package org.toursalesmanager.dao;
 import org.toursalesmanager.dto.LocationDTO;
+import org.toursalesmanager.enums.LocationDeleteResult;
 import java.util.*;
 import java.sql.*;
 import java.util.Date;
@@ -53,17 +54,33 @@ public class LocationDAO {
         }
     }
 
-    public boolean xoaDiaDiem(LocationDTO dd){
-        String sql = "Delete from DiaDiem where TenDiaDiem=?";
+    public LocationDeleteResult xoaDiaDiem(LocationDTO dd){
+        String checkSql = "SELECT 1 FROM tour WHERE madiadiem = ? LIMIT 1";
+        String deleteSql = "DELETE FROM DiaDiem WHERE MaDiaDiem = ?";
 
-        try(Connection conn= MyConnection.getConnection();
-            PreparedStatement ps=conn.prepareStatement(sql)){
-            ps.setString(1, dd.getLocationName());
-            return ps.executeUpdate()>0;
+        try(Connection conn= MyConnection.getConnection()){
+            try (PreparedStatement ps = conn.prepareStatement(checkSql)) {
+                ps.setString(1, dd.getIdLocation());
+                try (ResultSet rs = ps.executeQuery()) {
+                    if (rs.next()) {
+                        return LocationDeleteResult.IN_USE;
+                    }
+                }
+            }
+
+            try (PreparedStatement ps = conn.prepareStatement(deleteSql)) {
+                ps.setString(1, dd.getIdLocation());
+                return ps.executeUpdate() > 0
+                        ? LocationDeleteResult.DELETED
+                        : LocationDeleteResult.NOT_FOUND;
+            }
         }catch(SQLException e){
+            if (e.getSQLState() != null && e.getSQLState().startsWith("23")) {
+                return LocationDeleteResult.IN_USE;
+            }
             e.printStackTrace();
+            return LocationDeleteResult.FAILED;
         }
-        return false;
     }
 
     public boolean suaDiaDiem(LocationDTO dd){

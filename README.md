@@ -7,20 +7,21 @@ TSM is a Java application that allows customers and staff members to interact di
 - Programming language: Java 21 (không dùng tính năng preview)
 - User interface: Java Swing (JCalendar cho chọn ngày)
 - Database: MySQL 8+ (MySQL Connector/J 8.3)
-- Thư viện khác: Lombok, jBCrypt (băm mật khẩu), Apache POI (xuất Excel), Angus Mail (gửi OTP qua email)
+- Thư viện khác: Lombok, jBCrypt (băm mật khẩu), Apache POI (xuất Excel), Angus Mail (gửi OTP / thông báo qua email), ZXing (tạo mã QR chuyển khoản)
 - Build: Maven, đóng gói thành một file jar chạy được (`target/TourSalesManager.jar`)
 
 # Project structure
 ```
 src/main/java/org/toursalesmanager/
 ├── main/         # Điểm khởi chạy ứng dụng (Main)
+├── config/       # AppConfig: nơi duy nhất đọc config.properties, mỗi key có giá trị mặc định
 ├── login/        # Màn hình đăng nhập, SessionManager (tài khoản + quyền đang đăng nhập)
 ├── security/     # AuthorizationService: quyền mặc định theo vai trò, tính quyền theo tài khoản
-├── enums/        # Role (vai trò), Permission (danh sách quyền, có nhóm + nhãn tiếng Việt)
+├── enums/        # Role, Permission, BookingStatus, TourPlanStatus, PaymentStatus, PaymentMethod
 ├── dto/          # Đối tượng dữ liệu (AccountDTO, TourDTO, TourPlanDTO, ...)
-├── dao/          # Truy vấn MySQL (MyConnection đọc cấu hình từ config.properties)
+├── dao/          # Truy vấn MySQL (MyConnection lấy thông tin kết nối từ AppConfig)
 ├── bus/          # Xử lý nghiệp vụ, kiểm tra dữ liệu và kiểm tra quyền
-├── service/      # MailService gửi OTP
+├── service/      # MailService gửi email, VietQrService tạo mã QR chuyển khoản
 ├── validate/     # ValidationException
 └── gui/
     ├── MainFrame.java  # Khung chính, sidebar hiển thị theo quyền
@@ -32,7 +33,8 @@ src/main/java/org/toursalesmanager/
 database/
 ├── quanlytour.sql                 # Toàn bộ CSDL (cấu trúc + dữ liệu mẫu), dùng khi cài mới
 ├── add_account_email.sql          # Migration cho CSDL cũ
-└── add_account_permission.sql     # Migration cho CSDL cũ
+├── add_account_permission.sql     # Migration cho CSDL cũ
+└── add_payment.sql                # Migration cho CSDL cũ: bảng thanh toán
 src/main/resources/       # config.properties(.example), hình ảnh
 ```
 
@@ -58,7 +60,7 @@ Copy-Item src\main\resources\config.properties.example src\main\resources\config
 
 ## Tạo cơ sở dữ liệu (cài mới)
 
-File `database/quanlytour.sql` chứa toàn bộ 15 bảng (kể cả `taikhoan_quyen`, `tourbooking`) và dữ liệu mẫu. File được dump lại từ CSDL đang dùng, khớp với code hiện tại. Khi cài mới **chỉ cần chạy file này**, không cần chạy các migration bên dưới.
+File `database/quanlytour.sql` chứa toàn bộ 16 bảng (kể cả `taikhoan_quyen`, `tourbooking`, `payment`) và dữ liệu mẫu. File được dump lại từ CSDL đang dùng, khớp với code hiện tại. Khi cài mới **chỉ cần chạy file này**, không cần chạy các migration bên dưới.
 
 ```sql
 CREATE DATABASE tour CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;
@@ -70,7 +72,17 @@ cmd /c "\"C:\Program Files\MySQL\MySQL Server 9.3\bin\mysql.exe\" -u root -p --d
 
 **Lưu ý:** file dump có lệnh `DROP TABLE IF EXISTS`, nên chạy vào database đang có dữ liệu sẽ **xoá dữ liệu cũ** của các bảng trùng tên.
 
-Tài khoản mẫu: `admin` (ADMIN), `NV003`, `NV005` (TOUR_OPERATE), `NV004`, `NV006` (ACCOUNTANT). Mật khẩu đã được băm BCrypt, hãy dùng mật khẩu bạn đã đặt hoặc đặt lại.
+Tài khoản mẫu:
+
+| Tài khoản | Vai trò | Mật khẩu |
+|---|---|---|
+| `admin` | ADMIN | mật khẩu bạn đã đặt (giữ nguyên mã băm cũ) |
+| `NV003`, `NV005` | TOUR_OPERATE | mật khẩu bạn đã đặt (giữ nguyên mã băm cũ) |
+| `NV004`, `NV006` | ACCOUNTANT (`NV006` có quyền riêng) | mật khẩu bạn đã đặt (giữ nguyên mã băm cũ) |
+| `NV007`, `NV008` | TOUR_OPERATE | `123456` |
+| `nguyenvanan`, `tranthibinh`, `lehoangcuong`, `phamthidung`, `hoangminhduc`, `vuthigiang`, `maivanson` | CUSTOMER (KH001–KH006, KH015) | `123456` |
+
+Dữ liệu mẫu lấy mốc ngày **09/11/2026**: kế hoạch tour trước mốc này ở trạng thái "Đã kết thúc", đang chạy là "Đang diễn ra", sau là "Sắp khởi hành". Số vé còn lại, tổng tiền phiếu đặt, thanh toán và hóa đơn đã được tính khớp với nhau. Một số giao dịch mẫu ("Chờ khách thanh toán") sẽ tự chuyển sang "Hết hạn" khi bạn mở ứng dụng sau hạn thanh toán — đó là hành vi bình thường.
 
 Để cập nhật dump sau khi đổi cấu trúc CSDL:
 ```powershell
@@ -78,15 +90,36 @@ cmd /c "\"C:\Program Files\MySQL\MySQL Server 9.3\bin\mysqldump.exe\" -u root -p
 ```
 **Trước khi commit file dump mới:** CSDL local chứa email thật (dùng để nhận OTP), nên mở `database/quanlytour.sql` và thay các email thật trong phần `INSERT INTO taikhoan` bằng email mẫu (ví dụ `kh008@example.com`), để không lộ email lên repo.
 
-## Gửi OTP qua email
+## Các cấu hình trong `config.properties`
 
-Đặt biến môi trường `MAIL_USERNAME` và `MAIL_APP_PASSWORD` trước khi mở
-ứng dụng để gửi OTP đặt lại mật khẩu; với Gmail, `MAIL_APP_PASSWORD` là App
-Password. OTP có hiệu lực trong 5 phút.
+Mọi giá trị thay đổi theo máy / đơn vị / chính sách đều nằm trong `config.properties` và được đọc qua `config/AppConfig.java`. Danh sách đầy đủ kèm giải thích xem `config.properties.example`.
+
+- Điền vào `config.properties`, **không phải** file `.example`. File `.example` được đưa lên Git nên chỉ để giá trị mẫu.
+- File `.properties` **không hỗ trợ comment cùng dòng** (`key=5 # ghi chú` sẽ đọc thành `5 # ghi chú`). Comment phải nằm ở dòng riêng.
+- File được đọc bằng UTF-8, viết tiếng Việt có dấu bình thường.
+- Cấu hình được đọc một lần khi mở app, sửa xong phải **mở lại app**.
+- Key bị thiếu hoặc để trống thì dùng giá trị mặc định trong `AppConfig`. Chỉ `db.url` và `db.username` là bắt buộc.
+
+| Nhóm | Key | Mặc định | Ý nghĩa |
+|---|---|---|---|
+| Ứng dụng | `app.name` | Quản lý Tour du lịch | Tiêu đề cửa sổ, tiêu đề email |
+| | `company.hotline`, `company.email` | (trống) | In cuối email và trong thông báo "liên hệ nhân viên" |
+| CSDL | `db.url`, `db.username`, `db.password` | (bắt buộc) | Nên dùng `serverTimezone=Asia/Ho_Chi_Minh` để giờ trong CSDL khớp giờ Việt Nam. `db.password` có thể đặt bằng biến môi trường `DB_PASSWORD` |
+| Email | `mail.smtp.host`, `mail.smtp.port`, `mail.smtp.starttls`, `mail.timeout.ms` | smtp.gmail.com, 587, true, 10000 | Máy chủ gửi mail |
+| | `mail.username`, `mail.app.password` | (trống) | Biến môi trường `MAIL_USERNAME` / `MAIL_APP_PASSWORD` được ưu tiên. Với Gmail dùng App Password |
+| OTP | `otp.lifetime.minutes`, `otp.resend.seconds`, `otp.max.attempts` | 5, 60, 5 | Thời gian sống, thời gian chờ gửi lại, số lần nhập sai |
+| Tài khoản | `account.default.password` | (trống) | Mật khẩu ban đầu của nhân viên mới. **Để trống: sinh ngẫu nhiên** và hiển thị một lần khi thêm nhân viên |
+| | `security.bcrypt.rounds` | 10 | Độ mạnh băm mật khẩu (4–31) |
+| Thanh toán | `payment.bank.bin`, `payment.bank.name`, `payment.bank.accountNo`, `payment.bank.accountName` | (trống) | Tài khoản nhận chuyển khoản. Trống `bin`/`accountNo` thì không tạo được mã QR, khách chỉ thanh toán trực tiếp được |
+| | `payment.transfer.prefix` | TSM | Tiền tố nội dung chuyển khoản (chữ/số không dấu, tối đa 6 ký tự) |
+| | `payment.qr.expire.minutes` | 15 | Mã QR hết hạn sau bao nhiêu phút |
+| | `payment.deadline.hours` | 48 | Hạn thanh toán tính từ lúc đặt, không muộn hơn ngày khởi hành |
+
+Các giá trị **không** đưa vào config vì code xử lý dựa trên chúng: trạng thái phiếu đặt (`enums/BookingStatus`), trạng thái kế hoạch tour (`enums/TourPlanStatus`), trạng thái giao dịch (`enums/PaymentStatus`). CSDL vẫn lưu nhãn tiếng Việt, đọc ra bằng `fromLabel(...)`.
 
 ## Chạy ứng dụng
 
-**Khi phát triển:** mở project bằng IntelliJ và chạy `org.toursalesmanager.main.Main`. IntelliJ chạy thẳng từ `target/classes`, sửa code xong chạy lại là thấy thay đổi, **không cần build jar**. Cấu hình DB lấy từ `src/main/resources/config.properties`.
+**Khi phát triển:** mở project bằng IntelliJ và chạy `org.toursalesmanager.main.Main`. IntelliJ chạy thẳng từ `target/classes`, sửa code xong chạy lại là thấy thay đổi, **không cần build jar**. Cấu hình lấy từ `src/main/resources/config.properties`.
 
 **Khi cần gửi app đi** (nộp đồ án, demo trên máy khác), build file jar:
 
@@ -112,6 +145,7 @@ Chỉ dùng khi bạn đang có CSDL tạo từ bản dump **cũ** và không mu
 |---|---|---|
 | 1 | `add_account_email.sql` | Thêm cột `email` (unique) vào bảng `taikhoan` |
 | 2 | `add_account_permission.sql` | Tạo bảng `taikhoan_quyen` lưu quyền riêng của từng tài khoản |
+| 3 | `add_payment.sql` | Tạo bảng `payment` lưu giao dịch thanh toán của phiếu đặt tour |
 
 **Cách chạy bằng MySQL Workbench:** File → Open SQL Script… → chọn file → nhấp đúp database `tour` ở cột Schemas → bấm ⚡ (Execute).
 
@@ -121,6 +155,8 @@ cmd /c "\"C:\Program Files\MySQL\MySQL Server 9.3\bin\mysql.exe\" -u root -p tou
 ```
 
 Nếu chưa chạy `add_account_permission.sql`, ứng dụng vẫn hoạt động với quyền mặc định theo vai trò, nhưng trang **Phân quyền** sẽ báo lỗi khi lưu.
+
+Nếu chưa chạy `add_payment.sql`, trang **Thanh toán** báo "CSDL chưa có bảng payment", các cột *Đã thanh toán / Còn phải trả* ở trang Phiếu đặt tour để trống.
 
 ## Tài khoản cũ chưa có `idstaff` / `idcustomer`
 
@@ -178,6 +214,21 @@ Quyền được nạp một lần khi đăng nhập (`SessionManager`). Vì v�
 5. Thông báo mã đặt tour, tình trạng, số tiền đã nhận/còn phải thanh toán và các mốc cần lưu ý cho khách. Theo dõi các yêu cầu chờ xử lý; khi khách hủy, đổi lịch hoặc hoàn tiền, cập nhật phiếu và xử lý chỗ/tiền theo chính sách, lưu lại ghi chú để truy vết.
 
 # Update 
+
+## Cấu hình không còn viết cứng
+- Thêm `config/AppConfig`: đọc `config.properties` một lần, bằng UTF-8, có giá trị mặc định cho từng key. `MyConnection.getConfig()` vẫn giữ để tương thích.
+- Đưa vào config: máy chủ mail, tài khoản mail (biến môi trường vẫn được ưu tiên), thời gian OTP, tên app, hotline/email đơn vị, mật khẩu ban đầu của nhân viên, độ mạnh BCrypt, tiền tố nội dung chuyển khoản.
+- Bỏ mật khẩu `123456` viết cứng ở `AccountDAO`, `StaffDAO` và thông báo trong `StaffDialog`. Mật khẩu ban đầu được sinh ngẫu nhiên (hoặc lấy từ config) và hiển thị một lần khi thêm nhân viên.
+- Thông báo OTP ("5 phút", "60s") lấy cùng giá trị với logic, không còn lệch nhau.
+- Thêm enum `BookingStatus`, `TourPlanStatus` thay cho chuỗi trạng thái gõ lặp ở nhiều file.
+
+## Thanh toán
+- Bảng mới `payment` (`database/add_payment.sql`), `PaymentDTO`, `PaymentDAO`, `PaymentBUS`, enum `PaymentMethod`, `PaymentStatus`.
+- Trang **Phiếu đặt tour**: khách hàng có nút **Thanh toán** (hoặc nhấp đúp vào phiếu); bảng có thêm cột *Đã thanh toán*, *Còn phải trả*.
+- `PaymentDialog`: màn hình thanh toán của khách (thanh toán trực tiếp / mã QR VietQR có đếm ngược).
+- Trang **Thanh toán** (`PaymentPanel`, quyền `VIEW_PAYMENT`): khách xem giao dịch của mình; nhân viên có `MANAGE_PAYMENT` (mặc định: kế toán, admin) xác nhận / từ chối.
+- `MailService.send` dùng chung cho OTP và email thông báo thanh toán.
+- Sửa `TourBookingDTO.getBookingCode()` dùng sai định dạng `PDT%03` (thiếu `d`, gọi sẽ lỗi).
 
 ## Mã tự tăng
 Mã được tạo tự động theo số lớn nhất hiện có + 1, ô nhập mã bị khóa trên form:
@@ -241,7 +292,7 @@ Mã được tạo tự động theo số lớn nhất hiện có + 1, ô nhập
 - [ ] Trang quản lý tài khoản cho admin: tạo tài khoản, khóa/mở khóa, đặt lại mật khẩu, **liên kết tài khoản với hồ sơ nhân viên/khách hàng** (`idstaff`/`idcustomer`).
 - [ ] Tự liên kết khi đăng nhập: nếu tài khoản thiếu `idstaff`/`idcustomer` mà `username` trùng mã hồ sơ thì tự cập nhật.
 - [ ] Ràng buộc unique cho `taikhoan.idstaff`, `taikhoan.idcustomer` và khóa ngoại `taikhoan_quyen.idaccount → taikhoan.idaccount`.
-- [ ] Mật khẩu mặc định của tài khoản nhân viên đang cố định là `123456`. Nên sinh ngẫu nhiên và bắt đổi ở lần đăng nhập đầu.
+- [x] ~~Mật khẩu mặc định của tài khoản nhân viên đang cố định là `123456`~~. Đã chuyển sang `account.default.password`; để trống thì sinh ngẫu nhiên. Còn thiếu: bắt đổi mật khẩu ở lần đăng nhập đầu.
 - [ ] Áp dụng quyền mới ngay cho phiên đang đăng nhập, không phải chờ đăng nhập lại.
 - [x] ~~Dialog hiển thị giữa màn hình thay vì giữa cửa sổ cha~~. Đã sửa.
 - [x] ~~Trang Thông tin cá nhân hiển thị giới tính `null` và email `-`~~. Đã sửa: email lấy từ tài khoản, ngày sinh định dạng `dd/MM/yyyy`. Giới tính hiện `-` vì CSDL chưa có cột này.
@@ -274,3 +325,39 @@ Trần Viết Hiếu
 
 # Contact 
 Email: trhi4100@gmail.com
+
+### Thanh toán
+
+1. Khách hàng mở chi tiết phiếu đặt tour và chọn chức năng **Thanh toán**.
+2. Hệ thống kiểm tra điều kiện thanh toán của phiếu: phiếu thuộc đúng khách hàng đang đăng nhập, thông tin đặt tour hợp lệ, còn chỗ theo kế hoạch và chưa vượt thời hạn thanh toán theo quy định của đơn vị.
+3. Nếu phiếu không đủ điều kiện, hệ thống từ chối mở màn hình thanh toán và hiển thị thông báo giải thích nguyên nhân rõ ràng (ví dụ: hết chỗ, quá hạn, chưa đủ thông tin, hoặc không phải phiếu của khách).
+4. Nếu đủ điều kiện, giao diện thanh toán hiển thị các thông tin cần thiết: mã phiếu, tên tour, ngày khởi hành, số tiền cần thanh toán, thời hạn thanh toán và phương thức thanh toán được hỗ trợ.
+5. Khách hàng chọn phương thức thanh toán phù hợp:
+   - **Thanh toán trực tiếp** (tiền mặt hoặc thanh toán theo hướng dẫn nhân viên)
+   - **Chuyển khoản/QR code**
+6. Với phương thức **QR code**:
+   - Hệ thống kiểm tra thông tin phiếu và số tiền cần thanh toán
+   - Hệ thống tạo mã QR chứa thông tin cho phép khách chuyển khoản đúng phiếu
+   - Nếu mã QR hết hạn hoặc không tạo được, hệ thống thông báo lỗi và yêu cầu tạo lại hoặc đổi phương thức thanh toán
+7. Khách hàng tiến hành thanh toán theo hướng dẫn; sau khi hoàn tất, hệ thống nhận kết quả thanh toán và xác thực thông tin giao dịch.
+8. Nếu giao dịch khớp với thông tin phiếu, hệ thống ghi nhận thời gian thanh toán, cập nhật trạng thái phiếu, và lưu số tiền đã thanh toán / còn phải thanh toán.
+9. Nếu thanh toán không hợp lệ, sai số tiền, mã QR hết hạn, hoặc khách hàng hủy giao dịch, hệ thống hiển thị cảnh báo, không cập nhật trạng thái đã thanh toán và yêu cầu thực hiện lại hoặc liên hệ nhân viên.
+10. Nhân viên kiểm tra lại giao dịch trên hệ thống, xác nhận số tiền đã nhận và cập nhật trạng thái thanh toán cho phiếu đặt. Sau đó, khách hàng nhận thông báo xác nhận đặt tour và hướng dẫn tiếp theo.
+
+#### Cách ứng dụng thực hiện
+
+| Bước | Trong ứng dụng |
+|---|---|
+| 1 | Trang **Phiếu đặt tour** → chọn phiếu → **Thanh toán** (hoặc nhấp đúp). Chỉ tài khoản `CUSTOMER` có quyền `VIEW_PAYMENT`. |
+| 2–3 | `PaymentBUS.checkEligibility` kiểm tra: phiếu của đúng khách; phiếu không ở trạng thái *Đã hủy / Hết hạn / Hoàn thành*; có đủ số vé, tổng tiền, ngày đặt; kế hoạch tour tồn tại, chưa hủy, chưa khởi hành và không bị bán quá chỗ; còn tiền phải trả; chưa quá hạn thanh toán; không có giao dịch đang chờ nhân viên xác nhận. Không đạt thì báo lý do và không mở màn hình. |
+| 4 | Màn hình hiển thị mã phiếu, tên tour, ngày khởi hành, tổng tiền, đã trả, **cần thanh toán**, hạn thanh toán (`payment.deadline.hours` sau khi đặt, tối đa đến ngày khởi hành). |
+| 5 | **Thanh toán trực tiếp**: tạo giao dịch *Chờ khách thanh toán*, hạn = hạn thanh toán của phiếu; khách đọc mã phiếu cho nhân viên. |
+| 6 | **Chuyển khoản / QR**: tạo giao dịch và mã VietQR (ngân hàng, số tài khoản, số tiền, nội dung `TSM PDTxxx GDyy` riêng cho giao dịch). Mã hết hạn sau `payment.qr.expire.minutes` phút; hết hạn hoặc không tạo được thì báo lỗi, khách tạo lại hoặc đổi phương thức. Tạo lại / đổi phương thức sẽ hủy giao dịch chờ cũ. |
+| 7 | Khách bấm **Tôi đã chuyển khoản** (có thể nhập mã giao dịch ngân hàng) → giao dịch *Chờ nhân viên xác nhận*, lưu thời điểm khách báo trả. Ứng dụng chưa kết nối API ngân hàng, nên việc xác thực giao dịch do nhân viên đối soát ở bước 10. |
+| 8 | Khi nhân viên xác nhận đúng số tiền: lưu thời gian, người xác nhận, số tiền thực nhận; *Đã thanh toán / Còn phải trả* của phiếu được tính lại; phiếu *Chờ xác nhận* được trả đủ thì chuyển **Đã xác nhận**. |
+| 9 | Sai số tiền → giao dịch **Bị từ chối**, không cập nhật đã thanh toán. Khách hủy giao dịch / đóng màn hình và chọn hủy → **Đã hủy**. QR quá hạn → **Hết hạn**. Khách được báo thực hiện lại hoặc liên hệ nhân viên. |
+| 10 | Trang **Thanh toán** (nhân viên có `MANAGE_PAYMENT`): lọc *Chờ nhân viên xác nhận*, kiểm tra nội dung CK / mã GD ngân hàng, bấm **Xác nhận đã nhận tiền** (nhập số tiền thực nhận) hoặc **Từ chối** (nhập lý do). Khách nhận email thông báo nếu tài khoản có email và đã cấu hình mail (`MAIL_USERNAME` / `MAIL_APP_PASSWORD` hoặc `mail.username` / `mail.app.password`). |
+
+Trạng thái giao dịch (`PaymentStatus`): *Chờ khách thanh toán* → *Chờ nhân viên xác nhận* → *Đã xác nhận* / *Bị từ chối*; giao dịch chưa trả có thể *Đã hủy* hoặc *Hết hạn*. Số tiền đã thanh toán của phiếu = tổng các giao dịch *Đã xác nhận*.
+
+
