@@ -142,6 +142,9 @@ public class TourPlanPanel extends JPanel {
         tableModel = new DefaultTableModel(columns, 0);
         table = new JTable(tableModel);
         TableLayoutHelper.moneyColumns(table, "Tổng chi dự kiến");
+        if (!SessionManager.isLoggedIn() || SessionManager.hasRole(Role.CUSTOMER)) {
+            table.removeColumn(table.getColumnModel().getColumn(4));
+        }
         table.setDefaultEditor(Object.class, null);
 
         scrollPane = new JScrollPane(table);
