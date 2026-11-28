@@ -31,6 +31,13 @@ public class PromotionBUS {
         return dao.getDsCTrinhKM();
     }
 
+    public String getNextPromotionId() {
+        if (!SessionManager.hasPermission(Permission.MANAGE_PROMOTION)) {
+            throw new SecurityException("Bạn không có quyền thêm chương trình khuyến mãi.");
+        }
+        return dao.getNextPromotionId();
+    }
+
     public boolean timCTrinhKM(PromotionDTO ct) {
         for (PromotionDTO c : dsCTrinhKM) {
             if (c.getIdPromotion().equals(ct.getIdPromotion())) {
@@ -85,13 +92,32 @@ public class PromotionBUS {
     public PromotionDTO getFullCTrinhKM(String maKM) {
         PromotionDTO basic = dao.timCTrinhKM(maKM);
         if (basic == null) return null;
+        PromotionDTO full;
         if (basic.isHinhThucKM()) {
             PromotionalInvoiceDAO daoHD = new PromotionalInvoiceDAO();
-            return daoHD.timKMHD(maKM);   // Trả về đối tượng KMHD đầy đủ
+            full = daoHD.timKMHD(maKM);
         } else {
             PromotionalTourDAO daoTour = new PromotionalTourDAO();
-            return daoTour.timKMTour(maKM);
+            full = daoTour.timKMTour(maKM);
         }
+        if (full != null) {
+            full.setStatusCode(basic.getStatusCode());
+        }
+        return full;
+    }
+
+    public boolean huyCTrinhKM(String maKM) {
+        if (!SessionManager.hasPermission(Permission.MANAGE_PROMOTION)) {
+            throw new SecurityException("Bạn không có quyền hủy chương trình khuyến mãi.");
+        }
+        PromotionDTO ct = timCTrinhKM(maKM);
+        if (ct == null || "DA_HUY".equalsIgnoreCase(ct.getStatusCode())) return false;
+
+        boolean result = dao.huyCTrinhKM(maKM);
+        if (result) {
+            ct.setStatusCode("DA_HUY");
+        }
+        return result;
     }
 
     public boolean xoaCTrinhKM(String maKM) {

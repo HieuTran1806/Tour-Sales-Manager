@@ -148,11 +148,11 @@ public class PromotionPanel extends JPanel {
         tblKM.setModel(new DefaultTableModel(
                 new Object [][] {},
                 new String [] {
-                        "Mã KM", "Tên KM", "Ngày BD", "Ngày KT", "Hình thức", "Chiết Khấu(%)", "Ghi chú"
+                        "Mã KM", "Tên KM", "Ngày BD", "Ngày KT", "Hình thức", "Chiết Khấu(%)", "Trạng thái", "Ghi chú"
                 }
         ) {
             Class[] types = new Class [] {
-                    String.class, String.class, String.class, String.class, String.class, Float.class, String.class
+                    String.class, String.class, String.class, String.class, String.class, Float.class, String.class, String.class
             };
 
             public Class getColumnClass(int columnIndex) {
@@ -206,6 +206,7 @@ public class PromotionPanel extends JPanel {
                     km.getEndDate().format(formatter),
                     km.isHinhThucKM() ? "KMHD" : "KMTour",
                     km.getDiscount(),
+                    km.getStatus(),
                     km.getNote()
             });
         }
@@ -222,6 +223,7 @@ public class PromotionPanel extends JPanel {
                     km.getEndDate().format(formatter),
                     km.isHinhThucKM() ? "KMHD" : "KMTour",
                     km.getDiscount(),
+                    km.getStatus(),
                     km.getNote()
             });
         });
@@ -243,7 +245,7 @@ public class PromotionPanel extends JPanel {
     }
 
     private void deletePromotion(){
-        btnDel = ButtonFactory.create("Xóa", UIColors.DELETE);
+        btnDel = ButtonFactory.create("Hủy", UIColors.CANCEL);
         btnDel.addActionListener(v -> {
             if (!requireManagePermission()) {
                 return;
@@ -253,20 +255,24 @@ public class PromotionPanel extends JPanel {
                 int row = tblKM.getSelectedRow();
 
                 if (row >= 0) {
-                    int confirm = JOptionPane.showConfirmDialog(this, "Bạn có chắc muốn xóa chương trình khuyến mãi này?", "Xác nhận", JOptionPane.YES_NO_OPTION);
+                    String maKM = model.getValueAt(row, 0).toString();
+                    PromotionDTO ct = bus.timCTrinhKM(maKM);
+                    if (ct != null && "DA_HUY".equalsIgnoreCase(ct.getStatusCode())) {
+                        JOptionPane.showMessageDialog(this, "Chương trình khuyến mãi đã ở trạng thái Đã hủy.");
+                        return;
+                    }
+
+                    int confirm = JOptionPane.showConfirmDialog(this, "Bạn có chắc muốn hủy chương trình khuyến mãi này?", "Xác nhận", JOptionPane.YES_NO_OPTION);
                     if (confirm == JOptionPane.YES_OPTION) {
-                        String maKM = model.getValueAt(row, 0).toString();
-                        if(bus.xoaCTrinhKM(maKM)) {
-                            DefaultTableModel model = (DefaultTableModel) tblKM.getModel();
-                            model.removeRow(row);
+                        if(bus.huyCTrinhKM(maKM)) {
                             loadData();
-                            JOptionPane.showMessageDialog(this, "Xóa chương trình khuyến mãi thành công.");
+                            JOptionPane.showMessageDialog(this, "Hủy chương trình khuyến mãi thành công.");
                         } else {
-                            JOptionPane.showMessageDialog(this, "Xóa chương trình khuyến mãi thất bại.");
+                            JOptionPane.showMessageDialog(this, "Hủy chương trình khuyến mãi thất bại.");
                         }
                     }
                 } else {
-                    JOptionPane.showMessageDialog(this, "Vui lòng chọn một chương trình khuyến mãi để xóa.");
+                    JOptionPane.showMessageDialog(this, "Vui lòng chọn một chương trình khuyến mãi để hủy.");
                 }
             } catch (Exception e) {
                 JOptionPane.showMessageDialog(this, "Có lỗi xảy ra khi xóa chương trình khuyến mãi.");
@@ -284,6 +290,11 @@ public class PromotionPanel extends JPanel {
             int row = tblKM.getSelectedRow();
             if (row >= 0) {
                 String maKM = tblKM.getValueAt(row, 0).toString();
+                PromotionDTO selected = bus.timCTrinhKM(maKM);
+                if (selected != null && "DA_HUY".equalsIgnoreCase(selected.getStatusCode())) {
+                    JOptionPane.showMessageDialog(this, "Không thể chỉnh sửa chương trình khuyến mãi đã hủy.");
+                    return;
+                }
                 PromotionDTO ct = bus.getFullCTrinhKM(maKM);  // Lấy chi tiết
                 if (ct != null) {
                     PromotionDialog dialog = new PromotionDialog(bus, ct);

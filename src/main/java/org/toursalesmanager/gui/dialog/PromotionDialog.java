@@ -59,13 +59,15 @@ public class PromotionDialog extends JDialog {
         card = (CardLayout) pnlSwitch.getLayout();
         this.bus = new PromotionBUS();
         this.setTitle("Chương trình khuyến mãi");
+        txtMaCTKM.setText(bus.getNextPromotionId());
+        txtMaCTKM.setEnabled(false);
         txtMaCTKM.setInputVerifier(new InputVerifier() {
             @Override
             public boolean verify(JComponent input) {
                 String ma = txtMaCTKM.getText().trim();
                 if (isEdit) return true; // Không kiểm tra khi sửa
-                if (!ma.matches("^KM\\d{2}$")) {
-                    JOptionPane.showMessageDialog(PromotionDialog.this, "Mã phải có định dạng KMxx (x là số)");
+                if (!ma.matches("^KM\\d+$")) {
+                    JOptionPane.showMessageDialog(PromotionDialog.this, "Mã phải có định dạng KM + số");
                     return false;
                 }
                 if (bus.timCTrinhKM(ma) != null) {
@@ -112,12 +114,14 @@ public class PromotionDialog extends JDialog {
         initComponents();
         card = (CardLayout) pnlSwitch.getLayout();
         this.setTitle("Chương trình khuyến mãi");
+        txtMaCTKM.setText(bus.getNextPromotionId());
+        txtMaCTKM.setEnabled(false);
         txtMaCTKM.setInputVerifier(new InputVerifier() {
             @Override
             public boolean verify(JComponent input) {
                 String ma = txtMaCTKM.getText().trim();
-                if (!ma.matches("^KM\\d{2}$")) {
-                    JOptionPane.showMessageDialog(PromotionDialog.this, "Mã phải có định dạng KMxx (x là số)");
+                if (!ma.matches("^KM\\d+$")) {
+                    JOptionPane.showMessageDialog(PromotionDialog.this, "Mã phải có định dạng KM + số");
                     return false;
                 }
                 if (bus.timCTrinhKM(ma) != null) {
@@ -191,8 +195,8 @@ public class PromotionDialog extends JDialog {
             @Override
             public boolean verify(JComponent input){
                 String ma=txtMaCTKM.getText().trim();
-                if(!ma.matches("^KM\\d{2}$")|| bus.timCTrinhKM(ma)==null){
-                    JOptionPane.showMessageDialog(PromotionDialog.this, "Mã chương trình khuyến mãi phải có định dạng KMxx (x là số) và không được trùng");
+                if(!ma.matches("^KM\\d+$")|| bus.timCTrinhKM(ma)==null){
+                    JOptionPane.showMessageDialog(PromotionDialog.this, "Mã chương trình khuyến mãi phải có định dạng KM + số và không được trùng");
                     return false;
                 }
                 return true;
@@ -318,7 +322,9 @@ public class PromotionDialog extends JDialog {
     }
 
     public void resetForm(){
-        txtMaCTKM.setText("");
+        if (!isEdit) {
+            txtMaCTKM.setText(bus.getNextPromotionId());
+        }
         txtTenctkm.setText("");
         txtNgayBD.setDate(new Date());
         txtNgayKT.setDate(new Date());
