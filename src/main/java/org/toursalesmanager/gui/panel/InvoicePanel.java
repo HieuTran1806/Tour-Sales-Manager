@@ -21,6 +21,8 @@ import java.util.Date;
 
 import javax.swing.*;
 import javax.swing.table.DefaultTableModel;
+import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
 
 @FieldDefaults(level = AccessLevel.PRIVATE)
 public class InvoicePanel extends JPanel {
@@ -67,7 +69,7 @@ public class InvoicePanel extends JPanel {
         if(ds==null) return;
         for(InvoiceDTO hd: ds){
             model.addRow(new Object[]{
-                    hd.getIdInvoice(),hd.getIdTourPlan(),hd.getIdCustomer(),hd.getIdStaff(), DateHelper.toString(hd.getDate()),hd.getTickets(), hd.getIdInvoice(),String.format("%.0f",hd.getCostTotal())
+                    hd.getIdInvoice(),hd.getIdTourPlan(),hd.getIdCustomer(),hd.getIdStaff(), DateHelper.toString(hd.getDate()),hd.getTickets(), hd.getIdPromotion(),String.format("%.0f",hd.getCostTotal())
             });
         }
     }
@@ -337,7 +339,9 @@ public class InvoicePanel extends JPanel {
     private void exportToExcel(){
         exportBtn = ButtonFactory.create("Xuất excel", UIColors.EXPORT_EXCEL);
         exportBtn.addActionListener(v -> {
-            ExcelHelper.xuatExcel(tblhoadon, this, "Danh sách hóa đơn");
+            String date = LocalDate.now().format(DateTimeFormatter.BASIC_ISO_DATE);
+            ExcelHelper.xuatHoaDon(tblhoadon, this, "Danh sách hóa đơn",
+                    "HoaDon_DanhSach_" + date);
         });
     }
 
@@ -386,7 +390,9 @@ public class InvoicePanel extends JPanel {
         if(evt.getClickCount()==2){
             int cf=JOptionPane.showConfirmDialog(this, "Bạn có muốn xuất excel dòng này không?");
             if(cf==JOptionPane.YES_OPTION){
-                ExcelHelper.xuatExcel1Dong(tblhoadon, row, refreshBtn, ma);
+                String date = LocalDate.now().format(DateTimeFormatter.BASIC_ISO_DATE);
+                ExcelHelper.xuatMotHoaDon(tblhoadon, row, this, ma,
+                        "HoaDon_" + ma + "_" + date);
             }
         }
     }
