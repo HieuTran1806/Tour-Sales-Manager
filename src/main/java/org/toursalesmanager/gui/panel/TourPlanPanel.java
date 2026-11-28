@@ -90,6 +90,7 @@ public class TourPlanPanel extends JPanel {
         toursModel = new DefaultComboBoxModel<>();
         toursModel = CBTourPresent();
         cbTour.setModel(toursModel);
+        configureTourRenderer();
         filterPanel.add(cbTour); // center panel add combobox tours
 
         cbTour.addActionListener(e -> {
@@ -136,7 +137,7 @@ public class TourPlanPanel extends JPanel {
 
     private void initTable(){
         // columns of table
-        String[] columns = {"Mã kế hoạch Tour", "Ngày khởi hành", "Ngày kết thúc", "Tổng số vé", "Tổng chi dự kiến", "Số vé còn lại", "Trạng thái", "Mã nhân viên hướng dẫn"};
+        String[] columns = {"Mã kế hoạch Tour", "Ngày khởi hành", "Ngày kết thúc", "Tổng số vé", "Tổng chi dự kiến", "Số vé còn lại", "Trạng thái", "Mã nhân viên hướng dẫn", "Tour"};
 
         tableModel = new DefaultTableModel(columns, 0);
         table = new JTable(tableModel);
@@ -152,6 +153,7 @@ public class TourPlanPanel extends JPanel {
         lsKeHoachTours = tourPlanBUS.getAllKeHoachToursByID(maTour);
 
         for (TourPlanDTO kt : lsKeHoachTours){
+            TourDTO tour = findTour(kt.getIdTour());
             tableModel.addRow(new Object[]{
                     kt.getIdTourPlan(),
                     kt.getDepartureDate().format(formatter),
@@ -160,15 +162,44 @@ public class TourPlanPanel extends JPanel {
                     kt.getEstimatedCost(),
                     kt.getRemainingTickets(),
                     kt.getStatus(),
-                    kt.getIdTourGuide()
+                    kt.getIdTourGuide(),
+                    tour == null ? kt.getIdTour() : tour.getTourName() + " (" + tour.getIdTour() + ")"
             });
         }
+    }
+
+    private void configureTourRenderer() {
+        cbTour.setRenderer(new DefaultListCellRenderer() {
+            @Override
+            public Component getListCellRendererComponent(JList<?> list, Object value, int index,
+                                                          boolean isSelected, boolean cellHasFocus) {
+                super.getListCellRendererComponent(list, value, index, isSelected, cellHasFocus);
+                if (value instanceof TourDTO tour) {
+                    setText(tour.getTourName() + " (" + tour.getIdTour() + ")");
+                }
+                return this;
+            }
+        });
+    }
+
+    private TourDTO findTour(String idTour) {
+        if (idTour == null) {
+            return null;
+        }
+        for (int i = 0; i < toursModel.getSize(); i++) {
+            TourDTO tour = toursModel.getElementAt(i);
+            if (idTour.equalsIgnoreCase(tour.getIdTour())) {
+                return tour;
+            }
+        }
+        return null;
     }
 
     // Chọn tour trong combo (tải lại danh sách tour để có cả tour mới thêm) và hiện kế hoạch của tour đó
     public void selectTour(String maTour) {
         toursModel = CBTourPresent();
         cbTour.setModel(toursModel);
+        configureTourRenderer();
         for (int i = 0; i < toursModel.getSize(); i++) {
             TourDTO tour = toursModel.getElementAt(i);
             if (tour.getIdTour().trim().equalsIgnoreCase(maTour.trim())) {

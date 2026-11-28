@@ -26,6 +26,7 @@ public class TourPlanDetailPanel extends JDialog {
     DefaultTableModel tableModel;
     JTable table;
     JScrollPane scrollPane;
+    JLabel emptyStateLabel;
 
     // define btn
     JButton addBtn, deleteBtn, editBtn, refreshBtn;
@@ -86,6 +87,10 @@ public class TourPlanDetailPanel extends JDialog {
         table.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
         scrollPane = new JScrollPane(table);
         scrollPane.setBorder(BorderFactory.createEmptyBorder(10, 10, 0, 10));
+
+        emptyStateLabel = new JLabel("", SwingConstants.CENTER);
+        emptyStateLabel.setFont(emptyStateLabel.getFont().deriveFont(Font.PLAIN, 14f));
+        emptyStateLabel.setForeground(new Color(90, 105, 120));
     }
 
     private void loadTableWithIdTourPlan(){
@@ -94,10 +99,18 @@ public class TourPlanDetailPanel extends JDialog {
         try {
             lsCTKeHoachTours = tourPlanDetailBUS.getLsCTietKHToursById(idTourPlan);
         } catch (RuntimeException e) {
-            JOptionPane.showMessageDialog(this, e.getMessage(), "Lỗi", JOptionPane.ERROR_MESSAGE);
+            showEmptyState("Không thể tải chi tiết kế hoạch: " + e.getMessage());
             return;
         }
 
+        if (lsCTKeHoachTours.isEmpty()) {
+            showEmptyState(canManageTourPlan
+                    ? "Kế hoạch này chưa có chi tiết lịch trình. Chọn “Thêm chi tiết kế hoạch Tour” để bổ sung."
+                    : "Kế hoạch này chưa có chi tiết lịch trình.");
+            return;
+        }
+
+        scrollPane.setViewportView(table);
         for (TourPlanDetailDTO ct : lsCTKeHoachTours){
             tableModel.addRow(new Object[]{
                     ct.getIdTourPlanDetail(),
@@ -111,6 +124,12 @@ public class TourPlanDetailPanel extends JDialog {
                     ct.getIdTourPlan()
             });
         }
+    }
+
+    private void showEmptyState(String message) {
+        emptyStateLabel.setText("<html><div style='text-align:center; width:650px;'>"
+                + message + "</div></html>");
+        scrollPane.setViewportView(emptyStateLabel);
     }
 
     private void add(){

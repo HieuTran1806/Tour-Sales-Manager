@@ -7,10 +7,12 @@ import com.toedter.calendar.JDateChooser;
 import lombok.AccessLevel;
 import lombok.experimental.FieldDefaults;
 import org.toursalesmanager.bus.CustomerBUS;
+import org.toursalesmanager.bus.TourBUS;
 import org.toursalesmanager.bus.TourBookingBUS;
 import org.toursalesmanager.bus.TourPlanBUS;
 import org.toursalesmanager.dto.TourBookingDTO;
 import org.toursalesmanager.dto.CustomerDTO;
+import org.toursalesmanager.dto.TourDTO;
 import org.toursalesmanager.dto.TourPlanDTO;
 import org.toursalesmanager.enums.Role;
 import org.toursalesmanager.gui.component.ButtonFactory;
@@ -28,6 +30,9 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.Locale;
+import java.util.Map;
 import java.util.Objects;
 
 import static java.sql.Date.valueOf;
@@ -60,6 +65,7 @@ public class TourBookingDialog extends JDialog {
 
     CustomerMode customerMode;
     CustomerBUS customerBUS;
+    Map<String, String> tourNamesById = new HashMap<>();
 
     Mode mode;
     TourBookingDTO tourBookingDTO;
@@ -200,7 +206,12 @@ public class TourBookingDialog extends JDialog {
                                                           boolean isSelected, boolean cellHasFocus) {
                 super.getListCellRendererComponent(list, value, index, isSelected, cellHasFocus);
                 if (value instanceof TourPlanDTO plan) {
-                    setText(plan.getIdTourPlan() + " | "
+                    String tourId = plan.getIdTour();
+                    String tourName = tourNamesById.getOrDefault(
+                            tourId == null ? "" : tourId.toUpperCase(Locale.ROOT),
+                            "Tour " + tourId);
+                    setText(tourName + " (" + tourId + ") | "
+                            + plan.getIdTourPlan() + " | "
                             + formatDate(plan.getDepartureDate()) + " - "
                             + formatDate(plan.getEndDate()) + " | Còn "
                             + plan.getRemainingTickets() + " vé");
@@ -214,7 +225,7 @@ public class TourBookingDialog extends JDialog {
                 break;
             }
         }
-        AddComponentToForm.addFormRow(formPanel, "Mã kế hoạch tour:", tourPlanCombo);
+        AddComponentToForm.addFormRow(formPanel, "Tour / kế hoạch:", tourPlanCombo);
 
         // row booking date
         jBookingDate = new JDateChooser();
@@ -270,6 +281,12 @@ public class TourBookingDialog extends JDialog {
 
     private void loadTourPlans() {
         tourPlanModel.removeAllElements();
+        tourNamesById.clear();
+        for (TourDTO tour : new TourBUS().getAllTours()) {
+            if (tour.getIdTour() != null) {
+                tourNamesById.put(tour.getIdTour().toUpperCase(Locale.ROOT), tour.getTourName());
+            }
+        }
 
         ArrayList<TourPlanDTO> tourPlanList =
                 tourPlanBUS.getAllKeHoachTours();
