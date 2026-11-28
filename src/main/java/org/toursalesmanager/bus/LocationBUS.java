@@ -21,6 +21,10 @@ public class LocationBUS {
         return dao.getAllLocations();
     }
 
+    public String getNextLocationId() {
+        return dao.getNextLocationId();
+    }
+
     public boolean timDiaDiem(LocationDTO dd){
         for(LocationDTO d:ds){
             if(d.getIdLocation().equals(dd.getIdLocation())){
@@ -43,8 +47,10 @@ public class LocationBUS {
             return false;
         }
 
+        if (!dao.themDiaDiem(dd)) {
+            return false;
+        }
         ds.add(dd);
-        dao.themDiaDiem(dd);
         return true;
     }
 

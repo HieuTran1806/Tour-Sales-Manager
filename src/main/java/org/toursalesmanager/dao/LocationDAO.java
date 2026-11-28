@@ -8,6 +8,9 @@ import org.toursalesmanager.enums.LocationDeleteResult;
 import java.util.*;
 import java.sql.*;
 import java.util.Date;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import java.util.Locale;
 
 public class LocationDAO {
 
@@ -35,6 +38,31 @@ public class LocationDAO {
         String quocgia =rs.getString("QuocGia");
 
         return new LocationDTO(madiadiem,tendd,diachi,quocgia);
+    }
+
+    public String getNextLocationId() {
+        String sql = "SELECT MaDiaDiem FROM DiaDiem";
+        Pattern idPattern = Pattern.compile("^DD([0-9]+)$", Pattern.CASE_INSENSITIVE);
+        long maxSequence = 0;
+        int sequenceWidth = 2;
+
+        try (Connection conn = MyConnection.getConnection();
+             PreparedStatement ps = conn.prepareStatement(sql);
+             ResultSet rs = ps.executeQuery()) {
+            while (rs.next()) {
+                Matcher matcher = idPattern.matcher(rs.getString("MaDiaDiem"));
+                if (matcher.matches()) {
+                    long sequence = Long.parseLong(matcher.group(1));
+                    maxSequence = Math.max(maxSequence, sequence);
+                    sequenceWidth = Math.max(sequenceWidth, matcher.group(1).length());
+                }
+            }
+        } catch (SQLException e) {
+            throw new RuntimeException("Không thể tạo mã địa điểm tiếp theo", e);
+        }
+
+        long nextSequence = Math.addExact(maxSequence, 1);
+        return String.format(Locale.ROOT, "DD%0" + sequenceWidth + "d", nextSequence);
     }
 
     public boolean themDiaDiem(LocationDTO dd){

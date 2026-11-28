@@ -31,6 +31,8 @@ public class LocationDialog extends JDialog {
         this.bus=new LocationBUS();
         initComponents();
         this.setTitle("Địa điểm");
+        txtmadiadiem.setText(bus.getNextLocationId());
+        txtmadiadiem.setEditable(false);
     }
 
     public LocationDialog(LocationDTO dd) {
@@ -49,14 +51,6 @@ public class LocationDialog extends JDialog {
         txttendd.setText(dd.getLocationName());
         txtdiachi.setText(dd.getAddress());
         txtquocgia.setText(dd.getNation());
-    }
-
-    private void resetField(){
-        txtmadiadiem.setText("");
-        txttendd.setText("");
-        txtdiachi.setText("");
-        txtquocgia.setText("");
-        txttendd.requestFocus();
     }
 
     private void initComponents() {
@@ -102,7 +96,7 @@ public class LocationDialog extends JDialog {
                 // them dia diem
                 String maDiaDiem = txtmadiadiem.getText().trim();
                 if(maDiaDiem.isEmpty()){
-                    JOptionPane.showMessageDialog(this, "Lỗi");
+                    JOptionPane.showMessageDialog(this, "Không tạo được mã địa điểm.");
                     return;
                 }
                 String ten = txttendd.getText().trim();
@@ -134,8 +128,8 @@ public class LocationDialog extends JDialog {
                     }
 
                     if(bus.themDiaDiem(dd)){
-                        resetField();
                         JOptionPane.showMessageDialog(this, "Thêm thành công");
+                        this.dispose();
                     }else {
                         JOptionPane.showMessageDialog(this, "Thêm thất bại");
                     }
@@ -144,7 +138,6 @@ public class LocationDialog extends JDialog {
                 e.printStackTrace();
                 JOptionPane.showMessageDialog(this, "Lỗi");
             }
-            dispose();
         });
     }
 
