@@ -1,5 +1,7 @@
 package org.toursalesmanager.gui.dialog;
 
+import org.toursalesmanager.gui.helper.TableLayoutHelper;
+
 import org.toursalesmanager.gui.helper.WindowHelper;
 
 import com.toedter.calendar.JDateChooser;
@@ -355,6 +357,7 @@ public class PromotionDialog extends JDialog {
         jLabel9 = new JLabel();
         jScrollPane1 = new JScrollPane();
         tblTour = new JTable();
+        TableLayoutHelper.moneyColumns(tblTour, "Đơn giá");
 
         addWindowListener(new WindowAdapter() {
             public void windowClosing(WindowEvent evt) {

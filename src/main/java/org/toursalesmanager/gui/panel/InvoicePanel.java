@@ -114,6 +114,7 @@ public class InvoicePanel extends JPanel {
         pnltable = new JPanel();
         jScrollPane1 = new JScrollPane();
         tblhoadon = new JTable();
+        TableLayoutHelper.moneyColumns(tblhoadon, "Tổng tiền");
 
         setLayout(new BorderLayout());
 

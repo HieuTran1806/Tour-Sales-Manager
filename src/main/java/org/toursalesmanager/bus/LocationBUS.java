@@ -4,6 +4,7 @@ import lombok.AccessLevel;
 import lombok.experimental.FieldDefaults;
 import org.toursalesmanager.dao.LocationDAO;
 import org.toursalesmanager.dto.LocationDTO;
+import org.toursalesmanager.enums.LocationDeleteResult;
 import java.util.ArrayList;
 
 @FieldDefaults(level = AccessLevel.PRIVATE)
@@ -47,14 +48,13 @@ public class LocationBUS {
         return true;
     }
 
-    public boolean xoaDiaDiem(LocationDTO dd){
-        if(timDiaDiem(dd)!=true){
-            return false;
+    public LocationDeleteResult xoaDiaDiem(LocationDTO dd){
+        LocationDeleteResult result = dao.xoaDiaDiem(dd);
+        if (result == LocationDeleteResult.DELETED) {
+            ds.removeIf(location ->
+                    location.getIdLocation().equalsIgnoreCase(dd.getIdLocation()));
         }
-
-        ds.remove(dd);
-        dao.xoaDiaDiem(dd);
-        return true;
+        return result;
     }
 
     public boolean suaDiaDiem(LocationDTO dd, String maDiaDiem){
