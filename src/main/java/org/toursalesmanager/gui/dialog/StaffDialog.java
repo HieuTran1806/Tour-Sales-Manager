@@ -60,6 +60,8 @@ public class StaffDialog extends JDialog {
             txtFirstName.requestFocus(); // Chuyển focus đến trường Họ
             setTitle("Sửa nhân viên");
         } else {
+            txtIdStaff.setText(bus.getNextStaffId());
+            txtIdStaff.setEditable(false);
             setTitle("Thêm nhân viên");
         }
     }

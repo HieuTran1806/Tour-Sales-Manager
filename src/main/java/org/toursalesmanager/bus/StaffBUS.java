@@ -38,6 +38,13 @@ public class StaffBUS {
         return dao.getAllStaffs();
     }
 
+    public String getNextStaffId() {
+        if (!requirePermission()) {
+            throw new SecurityException("Bạn không có quyền thêm nhân viên");
+        }
+        return dao.getNextStaffId();
+    }
+
     public boolean addStaff(StaffDTO nv, Role role) throws SQLException {
         if(!requirePermission()){
             throw new SecurityException(
@@ -108,7 +115,7 @@ public class StaffBUS {
         }
 
         String normalizedId = idStaff.trim();
-        if (isNewStaff && !normalizedId.matches("^NV\\d{3}$")) {
+        if (isNewStaff && !normalizedId.matches("^NV\\d{3,}$")) {
             throw new IllegalArgumentException("Mã nhân viên phải có dạng NVxxx");
         }
         if (isNewStaff && dao.recordExists(normalizedId)) {

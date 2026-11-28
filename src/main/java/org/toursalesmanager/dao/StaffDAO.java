@@ -8,6 +8,9 @@ import java.sql.*;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 public class StaffDAO {
     public ArrayList<StaffDTO> getAllStaffs() {
@@ -27,6 +30,31 @@ public class StaffDAO {
         }
 
         return dsNV;
+    }
+
+    public String getNextStaffId() {
+        String sql = "SELECT MaNV FROM NhanVien";
+        Pattern idPattern = Pattern.compile("^NV([0-9]+)$", Pattern.CASE_INSENSITIVE);
+        long maxSequence = 0;
+        int sequenceWidth = 3;
+
+        try (Connection conn = MyConnection.getConnection();
+             PreparedStatement ps = conn.prepareStatement(sql);
+             ResultSet rs = ps.executeQuery()) {
+            while (rs.next()) {
+                Matcher matcher = idPattern.matcher(rs.getString("MaNV"));
+                if (matcher.matches()) {
+                    long sequence = Long.parseLong(matcher.group(1));
+                    maxSequence = Math.max(maxSequence, sequence);
+                    sequenceWidth = Math.max(sequenceWidth, matcher.group(1).length());
+                }
+            }
+        } catch (SQLException e) {
+            throw new RuntimeException("Không thể tạo mã nhân viên tiếp theo", e);
+        }
+
+        long nextSequence = Math.addExact(maxSequence, 1);
+        return String.format(Locale.ROOT, "NV%0" + sequenceWidth + "d", nextSequence);
     }
 
     // initialPassword: mật khẩu ban đầu dạng rõ, được băm trước khi lưu
