@@ -49,6 +49,7 @@ public class PermissionPanel extends JPanel {
     JLabel lblSelectedAccount, lblPermissionSource;
 
     JButton selectAllBtn, clearAllBtn, resetBtn, saveBtn, refreshBtn;
+    JButton lockAccountBtn, unlockAccountBtn;
 
     public PermissionPanel() {
         setLayout(new BorderLayout());
@@ -128,6 +129,13 @@ public class PermissionPanel extends JPanel {
         });
 
         panel.add(new JScrollPane(accountTable), BorderLayout.CENTER);
+
+        JPanel accountActions = new JPanel(new FlowLayout(FlowLayout.CENTER, 8, 4));
+        lockAccountBtn = ButtonFactory.create("Khóa tài khoản", UIColors.DELETE, e -> lockSelectedAccount());
+        unlockAccountBtn = ButtonFactory.create("Mở khóa", UIColors.EDIT, e -> unlockSelectedAccount());
+        accountActions.add(lockAccountBtn);
+        accountActions.add(unlockAccountBtn);
+        panel.add(accountActions, BorderLayout.SOUTH);
         return panel;
     }
 
@@ -366,6 +374,71 @@ public class PermissionPanel extends JPanel {
         }
     }
 
+    private void lockSelectedAccount() {
+        if (!AccountPermissionBUS.canLockStaffAccount(selectedAccount)) {
+            return;
+        }
+        if (dirty && !confirmDiscardChanges()) {
+            return;
+        }
+
+        int confirm = JOptionPane.showConfirmDialog(this,
+                "Khóa tài khoản nhân viên " + selectedAccount.getUsername() + "?",
+                "Xác nhận khóa tài khoản", JOptionPane.YES_NO_OPTION);
+        if (confirm != JOptionPane.YES_OPTION) {
+            return;
+        }
+
+        try {
+            if (accountPermissionBUS.lockStaffAccount(selectedAccount)) {
+                JOptionPane.showMessageDialog(this, "Đã khóa tài khoản thành công.");
+                reloadSelectedAccount();
+            } else {
+                showError("Không thể khóa tài khoản. Trạng thái có thể đã thay đổi, hãy làm mới danh sách.");
+            }
+        } catch (RuntimeException e) {
+            showError(e.getMessage());
+        }
+    }
+
+    private void unlockSelectedAccount() {
+        if (!AccountPermissionBUS.canUnlockAccount(selectedAccount)) {
+            return;
+        }
+
+        int confirm = JOptionPane.showConfirmDialog(this,
+                "Mở khóa tài khoản " + selectedAccount.getUsername() + "?",
+                "Xác nhận mở khóa tài khoản", JOptionPane.YES_NO_OPTION);
+        if (confirm != JOptionPane.YES_OPTION) {
+            return;
+        }
+
+        try {
+            if (accountPermissionBUS.unlockAccount(selectedAccount)) {
+                JOptionPane.showMessageDialog(this, "Đã mở khóa tài khoản thành công.");
+                reloadSelectedAccount();
+            } else {
+                showError("Không thể mở khóa tài khoản. Trạng thái có thể đã thay đổi, hãy làm mới danh sách.");
+            }
+        } catch (RuntimeException e) {
+            showError(e.getMessage());
+        }
+    }
+
+    private void reloadSelectedAccount() {
+        int selectedId = selectedAccount == null ? -1 : selectedAccount.getIdAccount();
+        dirty = false;
+        selectedAccount = null;
+        loadAccounts();
+        for (AccountDTO account : accounts) {
+            if (account.getIdAccount() == selectedId) {
+                selectAccountRow(account);
+                return;
+            }
+        }
+        loadPermissionsOfSelectedAccount();
+    }
+
     private void refresh() {
         if (dirty && !confirmDiscardChanges()) {
             return;
@@ -396,6 +469,8 @@ public class PermissionPanel extends JPanel {
         clearAllBtn.setEnabled(editable);
         resetBtn.setEnabled(editable);
         saveBtn.setEnabled(editable && dirty);
+        lockAccountBtn.setEnabled(AccountPermissionBUS.canLockStaffAccount(selectedAccount));
+        unlockAccountBtn.setEnabled(AccountPermissionBUS.canUnlockAccount(selectedAccount));
     }
 
     private void stopPermissionEditing() {
