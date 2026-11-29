@@ -60,6 +60,26 @@ public class AccountDAO {
 
     }
 
+    public boolean updateAccountStatus(int idAccount, String expectedStatus, String newStatus) {
+        String sql = """
+                UPDATE taikhoan
+                SET status = ?
+                WHERE idaccount = ?
+                  AND (UPPER(TRIM(status)) = ?
+                       OR (status IS NULL AND ? = 'ACTIVE'))
+                """;
+        try (Connection conn = MyConnection.getConnection();
+             PreparedStatement pstmt = conn.prepareStatement(sql)) {
+            pstmt.setString(1, newStatus);
+            pstmt.setInt(2, idAccount);
+            pstmt.setString(3, expectedStatus);
+            pstmt.setString(4, expectedStatus);
+            return pstmt.executeUpdate() == 1;
+        } catch (SQLException e) {
+            throw new DataAccessException("Không thể cập nhật trạng thái tài khoản.", e);
+        }
+    }
+
     public boolean customerEmailExists(String email) {
         String sql = """
                 SELECT 1
