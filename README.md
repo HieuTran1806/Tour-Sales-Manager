@@ -34,7 +34,8 @@ database/
 ├── quanlytour.sql                 # Toàn bộ CSDL (cấu trúc + dữ liệu mẫu), dùng khi cài mới
 ├── add_account_email.sql          # Migration cho CSDL cũ
 ├── add_account_permission.sql     # Migration cho CSDL cũ
-└── add_payment.sql                # Migration cho CSDL cũ: bảng thanh toán
+├── add_payment.sql                # Migration cho CSDL cũ: bảng thanh toán
+└── add_invoice_soft_delete.sql    # Migration cho CSDL cũ: ẩn mềm hóa đơn
 src/main/resources/       # config.properties(.example), hình ảnh
 ```
 
@@ -146,6 +147,9 @@ Chỉ dùng khi bạn đang có CSDL tạo từ bản dump **cũ** và không mu
 | 1 | `add_account_email.sql` | Thêm cột `email` (unique) vào bảng `taikhoan` |
 | 2 | `add_account_permission.sql` | Tạo bảng `taikhoan_quyen` lưu quyền riêng của từng tài khoản |
 | 3 | `add_payment.sql` | Tạo bảng `payment` lưu giao dịch thanh toán của phiếu đặt tour |
+| 4 | `add_invoice_soft_delete.sql` | Thêm cờ ẩn mềm cho hóa đơn; hóa đơn ẩn vẫn được giữ và tính vào báo cáo |
+
+Ở màn hình **Hóa đơn**, thao tác **Xóa hóa đơn** là xóa mềm: gỡ hóa đơn khỏi danh sách mặc định nhưng vẫn giữ hóa đơn và chi tiết trong CSDL, không điều chỉnh số vé và vẫn tính trong báo cáo. Người có quyền quản lý có thể bật bộ lọc **Hiện hóa đơn đã xóa** để xem và khôi phục.
 
 **Cách chạy bằng MySQL Workbench:** File → Open SQL Script… → chọn file → nhấp đúp database `tour` ở cột Schemas → bấm ⚡ (Execute).
 
@@ -394,5 +398,3 @@ Email: trhi4100@gmail.com
 | 10 | Trang **Thanh toán** (nhân viên có `MANAGE_PAYMENT`): lọc *Chờ nhân viên xác nhận*, kiểm tra nội dung CK / mã GD ngân hàng, bấm **Xác nhận đã nhận tiền** (nhập số tiền thực nhận) hoặc **Từ chối** (nhập lý do). Khách nhận email thông báo nếu tài khoản có email và đã cấu hình mail (`MAIL_USERNAME` / `MAIL_APP_PASSWORD` hoặc `mail.username` / `mail.app.password`). |
 
 Trạng thái giao dịch (`PaymentStatus`): *Chờ khách thanh toán* → *Chờ nhân viên xác nhận* → *Đã xác nhận* / *Bị từ chối*; giao dịch chưa trả có thể *Đã hủy* hoặc *Hết hạn*. Số tiền đã thanh toán của phiếu = tổng các giao dịch *Đã xác nhận*.
-
-
