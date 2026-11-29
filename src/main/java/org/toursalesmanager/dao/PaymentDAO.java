@@ -11,8 +11,10 @@ import java.sql.*;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 public class PaymentDAO {
     private static final String SELECT_PAYMENT = """
@@ -71,6 +73,31 @@ public class PaymentDAO {
         } catch (SQLException e) {
             throw dbError(e);
         }
+    }
+
+    public Set<Integer> getBookingCancellationBlockers(String idCustomer) {
+        String sql = """
+                SELECT DISTINCT p.idTourBooking
+                FROM payment p
+                JOIN tourbooking b ON b.idTourBooking = p.idTourBooking
+                WHERE b.idCustomer = ?
+                  AND p.status IN (?, ?)
+                """;
+        Set<Integer> blockedBookings = new HashSet<>();
+        try (Connection conn = MyConnection.getConnection();
+             PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setString(1, idCustomer);
+            ps.setString(2, PaymentStatus.CONFIRMED.name());
+            ps.setString(3, PaymentStatus.PENDING_VERIFICATION.name());
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    blockedBookings.add(rs.getInt("idTourBooking"));
+                }
+            }
+        } catch (SQLException e) {
+            throw dbError(e);
+        }
+        return blockedBookings;
     }
 
     public TourPlanDTO findTourPlan(String idTourPlan) {
@@ -143,7 +170,7 @@ public class PaymentDAO {
     }
 
     public PaymentDTO createPayment(PaymentDTO dto, String transferPrefix) {
-        String lockBooking = "SELECT costTotal FROM tourbooking WHERE idTourBooking = ? FOR UPDATE";
+        String lockBooking = "SELECT costTotal, bookingStatus FROM tourbooking WHERE idTourBooking = ? FOR UPDATE";
         String pendingSql = "SELECT idPayment FROM payment WHERE idTourBooking = ? AND status = ? LIMIT 1";
         String cancelOld = "UPDATE payment SET status = ?, note = ? WHERE idTourBooking = ? AND status = ?";
         String insertSql = """
@@ -156,6 +183,7 @@ public class PaymentDAO {
             conn.setAutoCommit(false);
             try {
                 BigDecimal costTotal;
+                String bookingStatus;
                 try (PreparedStatement ps = conn.prepareStatement(lockBooking)) {
                     ps.setInt(1, dto.getIdTourBooking());
                     try (ResultSet rs = ps.executeQuery()) {
@@ -163,7 +191,13 @@ public class PaymentDAO {
                             throw new IllegalStateException("Không tìm thấy phiếu đặt tour");
                         }
                         costTotal = rs.getBigDecimal("costTotal");
+                        bookingStatus = rs.getString("bookingStatus");
                     }
+                }
+                BookingStatus currentBookingStatus = BookingStatus.fromLabel(bookingStatus);
+                if (currentBookingStatus != BookingStatus.PENDING
+                        && currentBookingStatus != BookingStatus.CONFIRMED) {
+                    throw new IllegalStateException("Phiếu đặt tour không còn đủ điều kiện thanh toán.");
                 }
 
                 try (PreparedStatement ps = conn.prepareStatement(pendingSql)) {
@@ -267,13 +301,11 @@ public class PaymentDAO {
         }
     }
 
-    /**
-     * Nhân viên đối soát: đúng số tiền thì ghi nhận CONFIRMED và cập nhật phiếu khi đã trả đủ;
-     * sai số tiền thì giao dịch bị REJECTED, không cập nhật trạng thái đã thanh toán.
-     */
+
     public ConfirmOutcome confirm(int idPayment, BigDecimal receivedAmount, String staff, String note, LocalDateTime now) {
-        String lockPayment = "SELECT idTourBooking, amount, status FROM payment WHERE idPayment = ? FOR UPDATE";
+        String findPaymentBooking = "SELECT idTourBooking FROM payment WHERE idPayment = ?";
         String lockBooking = "SELECT costTotal, bookingStatus FROM tourbooking WHERE idTourBooking = ? FOR UPDATE";
+        String lockPayment = "SELECT idTourBooking, amount, status FROM payment WHERE idPayment = ? FOR UPDATE";
         String updatePayment = """
                 UPDATE payment SET status = ?, receivedAmount = ?, confirmedAt = ?, confirmedBy = ?, note = ?
                 WHERE idPayment = ?
@@ -284,20 +316,13 @@ public class PaymentDAO {
             conn.setAutoCommit(false);
             try {
                 int idTourBooking;
-                BigDecimal amount;
-                try (PreparedStatement ps = conn.prepareStatement(lockPayment)) {
+                try (PreparedStatement ps = conn.prepareStatement(findPaymentBooking)) {
                     ps.setInt(1, idPayment);
                     try (ResultSet rs = ps.executeQuery()) {
                         if (!rs.next()) {
                             throw new IllegalStateException("Không tìm thấy giao dịch #" + idPayment);
                         }
-                        PaymentStatus status = PaymentStatus.valueOf(rs.getString("status"));
-                        if (!status.isOpen()) {
-                            throw new IllegalStateException("Giao dịch #" + idPayment
-                                    + " đang ở trạng thái \"" + status.getLabel() + "\", không thể xác nhận.");
-                        }
                         idTourBooking = rs.getInt("idTourBooking");
-                        amount = rs.getBigDecimal("amount");
                     }
                 }
 
@@ -312,6 +337,31 @@ public class PaymentDAO {
                         costTotal = rs.getBigDecimal("costTotal");
                         bookingStatus = rs.getString("bookingStatus");
                     }
+                }
+
+                BigDecimal amount;
+                try (PreparedStatement ps = conn.prepareStatement(lockPayment)) {
+                    ps.setInt(1, idPayment);
+                    try (ResultSet rs = ps.executeQuery()) {
+                        if (!rs.next()) {
+                            throw new IllegalStateException("Không tìm thấy giao dịch #" + idPayment);
+                        }
+                        PaymentStatus status = PaymentStatus.valueOf(rs.getString("status"));
+                        if (!status.isOpen()) {
+                            throw new IllegalStateException("Giao dịch #" + idPayment
+                                    + " đang ở trạng thái \"" + status.getLabel() + "\", không thể xác nhận.");
+                        }
+                        if (idTourBooking != rs.getInt("idTourBooking")) {
+                            throw new IllegalStateException("Giao dịch đã được liên kết với phiếu khác.");
+                        }
+                        amount = rs.getBigDecimal("amount");
+                    }
+                }
+
+                BookingStatus currentBookingStatus = BookingStatus.fromLabel(bookingStatus);
+                if (currentBookingStatus != BookingStatus.PENDING
+                        && currentBookingStatus != BookingStatus.CONFIRMED) {
+                    throw new IllegalStateException("Phiếu đặt tour không còn đủ điều kiện nhận thanh toán.");
                 }
 
                 boolean matched = receivedAmount.compareTo(amount) == 0;
