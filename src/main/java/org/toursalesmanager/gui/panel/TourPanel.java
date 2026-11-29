@@ -8,6 +8,7 @@ import lombok.experimental.FieldDefaults;
 import org.toursalesmanager.bus.TourBUS;
 import org.toursalesmanager.dto.TourDTO;
 import org.toursalesmanager.enums.Permission;
+import org.toursalesmanager.enums.Role;
 import org.toursalesmanager.gui.component.ButtonFactory;
 import org.toursalesmanager.gui.dialog.TourDetailDialog;
 import org.toursalesmanager.gui.dialog.TourDiaLog;
@@ -28,6 +29,7 @@ public class TourPanel extends JPanel {
 
     // define panel
     JPanel northPanel, southPanel, searchPanel;
+    JLabel noSearchResultsLabel;
 
     // define button
 
@@ -113,6 +115,14 @@ public class TourPanel extends JPanel {
 
         northPanel.add(searchPanel, BorderLayout.CENTER);
 
+        noSearchResultsLabel = new JLabel(
+                "Rất tiếc, không tìm thấy tour nào phù hợp với tìm kiếm của bạn.",
+                SwingConstants.CENTER
+        );
+        noSearchResultsLabel.setForeground(new Color(170, 45, 45));
+        noSearchResultsLabel.setVisible(false);
+        northPanel.add(noSearchResultsLabel, BorderLayout.SOUTH);
+
         initTable(); // init table
 
         // southPanel contain buttons
@@ -193,6 +203,9 @@ public class TourPanel extends JPanel {
             }
         };
         rowSorter.setRowFilter(rf);
+        noSearchResultsLabel.setVisible(!keyWord.isEmpty() && table.getRowCount() == 0);
+        northPanel.revalidate();
+        northPanel.repaint();
     }
 
     private void add(){
@@ -234,7 +247,7 @@ public class TourPanel extends JPanel {
                 if(result)
                     JOptionPane.showMessageDialog(null, "Đã xóa tour có mã: " + maTour);
                 else
-                    JOptionPane.showMessageDialog(null, "Mã tour không tồn tại: " + maTour);
+                    JOptionPane.showMessageDialog(null, "Không thể xóa tour đã có kế hoạch tour " + maTour);
                 loadTable();
             }
         });
@@ -304,7 +317,10 @@ public class TourPanel extends JPanel {
     public void loadTable(){
         tableModel.setRowCount(0);
 
-        for(TourDTO t : tourBUS.getAllTours()){
+        boolean publicCatalog = !SessionManager.isLoggedIn() || SessionManager.hasRole(Role.CUSTOMER);
+        for(TourDTO t : publicCatalog
+                ? tourBUS.getToursWithAvailablePlans()
+                : tourBUS.getAllTours()){
             tableModel.addRow(new Object[]{
                     t.getIdTour(),
                     t.getTourName(),

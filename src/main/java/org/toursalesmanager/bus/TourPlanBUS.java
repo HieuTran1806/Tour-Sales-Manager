@@ -5,9 +5,11 @@ import lombok.experimental.FieldDefaults;
 import org.toursalesmanager.dao.TourPlanDAO;
 import org.toursalesmanager.dto.TourPlanDTO;
 import org.toursalesmanager.enums.Permission;
+import org.toursalesmanager.enums.TourPlanStatus;
 import org.toursalesmanager.login.SessionManager;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.util.ArrayList;
 
 import static javax.swing.JOptionPane.showMessageDialog;
@@ -37,6 +39,24 @@ public class TourPlanBUS {
             }
         }
         return lsKeHoachToursID;
+    }
+
+    public ArrayList<TourPlanDTO> getAvailableKeHoachToursByID(String maTour) {
+        ArrayList<TourPlanDTO> availablePlans = new ArrayList<>();
+        for (TourPlanDTO plan : getAllKeHoachToursByID(maTour)) {
+            if (isAvailableForBooking(plan)) {
+                availablePlans.add(plan);
+            }
+        }
+        return availablePlans;
+    }
+
+    public static boolean isAvailableForBooking(TourPlanDTO plan) {
+        return plan != null
+                && TourPlanStatus.fromLabel(plan.getStatus()) == TourPlanStatus.UPCOMING
+                && plan.getDepartureDate() != null
+                && !plan.getDepartureDate().isBefore(LocalDate.now())
+                && plan.getRemainingTickets() > 0;
     }
 
     public boolean addKeHoachTour(TourPlanDTO t){

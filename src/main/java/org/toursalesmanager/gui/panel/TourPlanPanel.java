@@ -153,7 +153,10 @@ public class TourPlanPanel extends JPanel {
 
     private void loadTable(String maTour){
         tableModel.setRowCount(0);
-        lsKeHoachTours = tourPlanBUS.getAllKeHoachToursByID(maTour);
+        boolean publicCatalog = !SessionManager.isLoggedIn() || SessionManager.hasRole(Role.CUSTOMER);
+        lsKeHoachTours = publicCatalog
+                ? tourPlanBUS.getAvailableKeHoachToursByID(maTour)
+                : tourPlanBUS.getAllKeHoachToursByID(maTour);
 
         for (TourPlanDTO kt : lsKeHoachTours){
             TourDTO tour = findTour(kt.getIdTour());
@@ -220,7 +223,10 @@ public class TourPlanPanel extends JPanel {
     private DefaultComboBoxModel<TourDTO> CBTourPresent(){
         DefaultComboBoxModel<TourDTO> model;
         model = new DefaultComboBoxModel<>();
-        ArrayList<TourDTO> lsTours = tourBUS.getAllTours();
+        boolean publicCatalog = !SessionManager.isLoggedIn() || SessionManager.hasRole(Role.CUSTOMER);
+        ArrayList<TourDTO> lsTours = publicCatalog
+                ? tourBUS.getToursWithAvailablePlans()
+                : tourBUS.getAllTours();
         for (TourDTO t : lsTours){
             model.addElement(t);
         }

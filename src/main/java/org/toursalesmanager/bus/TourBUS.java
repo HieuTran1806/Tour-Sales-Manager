@@ -6,6 +6,9 @@ import org.toursalesmanager.enums.Permission;
 import org.toursalesmanager.login.SessionManager;
 
 import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.Locale;
+import java.util.Set;
 
 public class TourBUS {
     private ArrayList<TourDTO> lsTour;
@@ -23,6 +26,27 @@ public class TourBUS {
         requirePermission(Permission.VIEW_TOUR);
         lsTour = tourDAO.getAllTours();
         return lsTour;
+    }
+
+    public ArrayList<TourDTO> getToursWithAvailablePlans() {
+        requirePermission(Permission.VIEW_TOUR);
+        lsTour = tourDAO.getAllTours();
+
+        Set<String> availableTourIds = new HashSet<>();
+        for (var plan : tourPlanBUS.getAllKeHoachTours()) {
+            if (TourPlanBUS.isAvailableForBooking(plan) && plan.getIdTour() != null) {
+                availableTourIds.add(plan.getIdTour().trim().toUpperCase(Locale.ROOT));
+            }
+        }
+
+        ArrayList<TourDTO> availableTours = new ArrayList<>();
+        for (TourDTO tour : lsTour) {
+            if (tour.getIdTour() != null
+                    && availableTourIds.contains(tour.getIdTour().trim().toUpperCase(Locale.ROOT))) {
+                availableTours.add(tour);
+            }
+        }
+        return availableTours;
     }
 
     public boolean addTour(TourDTO t){
