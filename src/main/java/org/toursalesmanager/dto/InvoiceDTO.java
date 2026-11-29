@@ -19,4 +19,10 @@ public class InvoiceDTO {
     int tickets;
     String idPromotion;
     BigDecimal costTotal;
+    boolean hidden;
+
+    public InvoiceDTO(String idInvoice, String idTourPlan, String idCustomer, String idStaff,
+                      LocalDate date, int tickets, String idPromotion, BigDecimal costTotal) {
+        this(idInvoice, idTourPlan, idCustomer, idStaff, date, tickets, idPromotion, costTotal, false);
+    }
 }
