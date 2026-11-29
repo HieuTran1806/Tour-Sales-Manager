@@ -15,8 +15,10 @@ import java.awt.event.MouseEvent;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import javax.swing.*;
 import javax.swing.border.TitledBorder;
 import javax.swing.table.DefaultTableCellRenderer;
@@ -47,11 +49,12 @@ public class TourBookingPanel extends JPanel {
     static final int COL_ID = 0, COL_CUSTOMER = 1, COL_TOUR = 2, COL_DEPARTURE = 3,
             COL_TICKETS = 4, COL_TOTAL = 5, COL_REMAINING = 6, COL_STATUS = 7;
 
-    JButton refreshBtn, editBtn, addBtn, deleteBtn, payBtn, detailBtn;
+    JButton refreshBtn, editBtn, addBtn, deleteBtn, payBtn, detailBtn, cancelBookingBtn;
 
     // Phiếu đang hiển thị theo mã, dùng cho dialog chi tiết và tìm kiếm
     final Map<Integer, TourBookingDTO> bookings = new HashMap<>();
     final Map<Integer, String> searchText = new HashMap<>();
+    Set<Integer> cancellationBlockedBookings = Set.of();
     BookingLookup lookup;
 
     JTextField txtSearch;
@@ -81,6 +84,7 @@ public class TourBookingPanel extends JPanel {
         addBtn.setText(customer ? "Đặt tour" : "Thêm");
         editBtn.setVisible(!customer && SessionManager.hasPermission(Permission.UPDATE_BOOKING));
         deleteBtn.setVisible(!customer && SessionManager.isAdmin());
+        cancelBookingBtn.setVisible(customer && SessionManager.hasPermission(Permission.CANCEL_BOOKING));
         // Khách hàng tự thanh toán phiếu của mình (README - mục Thanh toán)
         payBtn.setVisible(customer && SessionManager.hasPermission(Permission.VIEW_PAYMENT));
         loadTourBookingData(tourBookingBus.getVisibleBookings());
@@ -159,9 +163,11 @@ public class TourBookingPanel extends JPanel {
         setRefreshBtn();
         setPayBtn();
         setDetailBtn();
+        setCancelBookingBtn();
         southPanel.add(addBtn);
         southPanel.add(payBtn);
         southPanel.add(detailBtn);
+        southPanel.add(cancelBookingBtn);
         southPanel.add(editBtn);
         southPanel.add(deleteBtn);
         southPanel.add(refreshBtn);
@@ -309,6 +315,12 @@ public class TourBookingPanel extends JPanel {
         detailBtn.addActionListener(v -> openDetail());
     }
 
+    private void setCancelBookingBtn() {
+        cancelBookingBtn = ButtonFactory.create("Hủy phiếu đặt tour", UIColors.CANCEL);
+        cancelBookingBtn.setEnabled(false);
+        cancelBookingBtn.addActionListener(v -> cancelSelectedBooking());
+    }
+
     private void openDetail() {
         TourBookingDTO booking = selectedBooking();
         if (booking == null) {
@@ -339,6 +351,39 @@ public class TourBookingPanel extends JPanel {
         loadTourBookingData(tourBookingBus.getVisibleBookings());
     }
 
+    private void cancelSelectedBooking() {
+        TourBookingDTO booking = selectedBooking();
+        if (booking == null || !isCancelableByCustomer(booking)) {
+            return;
+        }
+
+        TourPlanDTO plan = lookup.plan(booking.getIdTourPlan());
+        String confirmation = "Bạn xác nhận hủy phiếu đặt tour?\n\n"
+                + "Mã phiếu: " + booking.getBookingCode() + "\n"
+                + "Tour: " + lookup.tourName(booking.getIdTourPlan()) + "\n"
+                + "Ngày khởi hành: " + plan.getDepartureDate().format(PaymentBUS.DATE) + "\n"
+                + "Số vé: " + booking.getTickets() + "\n"
+                + "Tổng tiền: " + PaymentBUS.money(booking.getCostTotal());
+        int answer = JOptionPane.showConfirmDialog(this, confirmation,
+                "Xác nhận hủy phiếu", JOptionPane.YES_NO_OPTION, JOptionPane.WARNING_MESSAGE);
+        if (answer != JOptionPane.YES_OPTION) {
+            return;
+        }
+
+        try {
+            if (tourBookingBus.cancelOwnUnpaidBooking(booking.getIdTourBooking())) {
+                JOptionPane.showMessageDialog(this, "Đã hủy phiếu đặt tour thành công.");
+                loadTourBookingData(tourBookingBus.getVisibleBookings());
+            } else {
+                JOptionPane.showMessageDialog(this, "Không thể hủy phiếu đặt tour.",
+                        "Lỗi", JOptionPane.ERROR_MESSAGE);
+            }
+        } catch (RuntimeException e) {
+            JOptionPane.showMessageDialog(this, e.getMessage(),
+                    "Không thể hủy phiếu", JOptionPane.WARNING_MESSAGE);
+        }
+    }
+
     private void setRefreshBtn(){
         refreshBtn = ButtonFactory.create("Làm mới", UIColors.REFRESH);
         refreshBtn.addActionListener(v -> {
@@ -351,6 +396,23 @@ public class TourBookingPanel extends JPanel {
         bookings.clear();
         searchText.clear();
         lookup = new BookingLookup();
+        Set<Integer> cancellationBlockedBookings = new HashSet<>();
+
+        if (SessionManager.hasRole(Role.CUSTOMER)
+                && SessionManager.hasPermission(Permission.CANCEL_BOOKING)) {
+            try {
+                cancellationBlockedBookings.addAll(
+                        tourBookingBus.getCustomerBookingCancellationBlockers());
+            } catch (RuntimeException e) {
+                for (TourBookingDTO booking : ls) {
+                    cancellationBlockedBookings.add(booking.getIdTourBooking());
+                }
+                JOptionPane.showMessageDialog(this,
+                        "Không thể kiểm tra trạng thái thanh toán để xác định phiếu có thể hủy.\n"
+                                + e.getMessage(),
+                        "Lỗi", JOptionPane.ERROR_MESSAGE);
+            }
+        }
 
         // Số tiền đã thanh toán lấy từ bảng payment; CSDL cũ chưa có bảng thì để trống
         Map<Integer, BigDecimal> paidTotals = null;
@@ -388,7 +450,9 @@ public class TourBookingPanel extends JPanel {
                     String.valueOf(dto.getIdTourPlan()), String.valueOf(dto.getBookingStatus()),
                     String.valueOf(dto.getNote())).toLowerCase());
         }
+        this.cancellationBlockedBookings = cancellationBlockedBookings;
         searchByType();
+        updateCancelBookingButton();
     }
 
     private static boolean isPayable(TourBookingDTO dto) {
@@ -398,6 +462,28 @@ public class TourBookingPanel extends JPanel {
 
     private void hasSelectedRow(){
         TableSelectionHelper.bindButtons(table, editBtn, deleteBtn, payBtn, detailBtn);
+        TableSelectionHelper.onSelectionChanged(table, selected -> updateCancelBookingButton());
+    }
+
+    private boolean isCancelableByCustomer(TourBookingDTO booking) {
+        if (booking == null) {
+            return false;
+        }
+        BookingStatus status = BookingStatus.fromLabel(booking.getBookingStatus());
+        TourPlanDTO plan = lookup.plan(booking.getIdTourPlan());
+        return SessionManager.hasRole(Role.CUSTOMER)
+                && SessionManager.hasPermission(Permission.CANCEL_BOOKING)
+                && (status == BookingStatus.PENDING || status == BookingStatus.CONFIRMED)
+                && plan != null
+                && plan.getDepartureDate() != null
+                && plan.getDepartureDate().isAfter(LocalDate.now())
+                && !cancellationBlockedBookings.contains(booking.getIdTourBooking());
+    }
+
+    private void updateCancelBookingButton() {
+        if (cancelBookingBtn != null) {
+            cancelBookingBtn.setEnabled(isCancelableByCustomer(selectedBooking()));
+        }
     }
 
     private void searchByType(){

@@ -1,9 +1,11 @@
 package org.toursalesmanager.dao;
 import org.toursalesmanager.enums.BookingStatus;
 import org.toursalesmanager.dto.TourBookingDTO;
+import org.toursalesmanager.enums.PaymentStatus;
 
 import java.math.BigDecimal;
 import java.sql.*;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 
@@ -234,6 +236,129 @@ public class TourBookingDAO {
         } catch (SQLException e) {
             e.printStackTrace();
             return false;
+        }
+    }
+
+    public boolean cancelUnpaidCustomerBooking(int idTourBooking, String idCustomer, LocalDate today) {
+        String lockBooking = """
+                SELECT idCustomer, idTourPlan, tickets, bookingStatus
+                FROM tourbooking
+                WHERE idTourBooking = ?
+                FOR UPDATE
+                """;
+        String lockPlan = """
+                SELECT ngayKhoiHanh
+                FROM kehoachtour
+                WHERE makhtour = ?
+                FOR UPDATE
+                """;
+        String lockPayments = """
+                SELECT status
+                FROM payment
+                WHERE idTourBooking = ?
+                FOR UPDATE
+                """;
+        String cancelPayments = """
+                UPDATE payment
+                SET status = ?, note = ?
+                WHERE idTourBooking = ? AND status = ?
+                """;
+        String cancelBooking = """
+                UPDATE tourbooking
+                SET bookingStatus = ?
+                WHERE idTourBooking = ? AND bookingStatus = ?
+                """;
+        String releaseTickets = "UPDATE kehoachtour SET soveconlai = soveconlai + ? WHERE makhtour = ?";
+
+        try (Connection conn = MyConnection.getConnection()) {
+            conn.setAutoCommit(false);
+            try {
+                String planId;
+                String currentStatus;
+                int tickets;
+                try (PreparedStatement ps = conn.prepareStatement(lockBooking)) {
+                    ps.setInt(1, idTourBooking);
+                    try (ResultSet rs = ps.executeQuery()) {
+                        if (!rs.next() || !idCustomer.equals(rs.getString("idCustomer"))) {
+                            throw new IllegalStateException("Không tìm thấy phiếu đặt tour của bạn.");
+                        }
+                        planId = rs.getString("idTourPlan");
+                        currentStatus = rs.getString("bookingStatus");
+                        tickets = rs.getInt("tickets");
+                    }
+                }
+
+                if (!BookingStatus.PENDING.matches(currentStatus)
+                        && !BookingStatus.CONFIRMED.matches(currentStatus)) {
+                    throw new IllegalStateException(
+                            "Chỉ có thể hủy phiếu ở trạng thái “Chờ xác nhận” hoặc “Đã xác nhận”.");
+                }
+
+                try (PreparedStatement ps = conn.prepareStatement(lockPlan)) {
+                    ps.setString(1, planId);
+                    try (ResultSet rs = ps.executeQuery()) {
+                        if (!rs.next()) {
+                            throw new IllegalStateException("Không tìm thấy kế hoạch tour của phiếu.");
+                        }
+                        Date departure = rs.getDate("ngayKhoiHanh");
+                        if (departure == null || !departure.toLocalDate().isAfter(today)) {
+                            throw new IllegalStateException(
+                                    "Không thể hủy phiếu trong hoặc sau ngày khởi hành.");
+                        }
+                    }
+                }
+
+                boolean awaitingPaymentExists = false;
+                try (PreparedStatement ps = conn.prepareStatement(lockPayments)) {
+                    ps.setInt(1, idTourBooking);
+                    try (ResultSet rs = ps.executeQuery()) {
+                        while (rs.next()) {
+                            PaymentStatus status = PaymentStatus.valueOf(rs.getString("status"));
+                            if (status == PaymentStatus.CONFIRMED
+                                    || status == PaymentStatus.PENDING_VERIFICATION) {
+                                throw new IllegalStateException(
+                                        "Không thể hủy phiếu đã thanh toán hoặc đang chờ xác nhận chuyển khoản.");
+                            }
+                            awaitingPaymentExists |= status == PaymentStatus.AWAITING_PAYMENT;
+                        }
+                    }
+                }
+
+                if (awaitingPaymentExists) {
+                    try (PreparedStatement ps = conn.prepareStatement(cancelPayments)) {
+                        ps.setString(1, PaymentStatus.CANCELLED.name());
+                        ps.setString(2, "Giao dịch bị hủy cùng phiếu đặt tour");
+                        ps.setInt(3, idTourBooking);
+                        ps.setString(4, PaymentStatus.AWAITING_PAYMENT.name());
+                        ps.executeUpdate();
+                    }
+                }
+
+                try (PreparedStatement ps = conn.prepareStatement(cancelBooking)) {
+                    ps.setString(1, BookingStatus.CANCELLED.getLabel());
+                    ps.setInt(2, idTourBooking);
+                    ps.setString(3, currentStatus);
+                    if (ps.executeUpdate() != 1) {
+                        throw new IllegalStateException("Trạng thái phiếu vừa thay đổi; vui lòng tải lại.");
+                    }
+                }
+
+                try (PreparedStatement ps = conn.prepareStatement(releaseTickets)) {
+                    ps.setInt(1, tickets);
+                    ps.setString(2, planId);
+                    if (ps.executeUpdate() != 1) {
+                        throw new IllegalStateException("Không thể cập nhật số vé còn lại.");
+                    }
+                }
+
+                conn.commit();
+                return true;
+            } catch (SQLException | RuntimeException e) {
+                conn.rollback();
+                throw e;
+            }
+        } catch (SQLException e) {
+            throw new IllegalStateException("Không thể hủy phiếu đặt tour do lỗi cơ sở dữ liệu.", e);
         }
     }
 

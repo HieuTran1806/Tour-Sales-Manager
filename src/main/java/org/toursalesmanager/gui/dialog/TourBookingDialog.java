@@ -291,9 +291,10 @@ public class TourBookingDialog extends JDialog {
         ArrayList<TourPlanDTO> tourPlanList =
                 tourPlanBUS.getAllKeHoachTours();
 
-        // Ngày khởi hành và số vé còn lại do TourBookingBUS kiểm tra khi lưu
+        // Kiểm tra điều kiện đặt lại khi lưu, kể cả khi lịch vừa thay đổi.
         for (TourPlanDTO tourPlan : tourPlanList) {
-            if (tourPlan != null) {
+            if (tourPlan != null
+                    && (!selfBooking || TourPlanBUS.isAvailableForBooking(tourPlan))) {
                 tourPlanModel.addElement(tourPlan);
             }
         }

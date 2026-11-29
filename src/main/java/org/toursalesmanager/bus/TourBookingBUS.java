@@ -1,6 +1,7 @@
 package org.toursalesmanager.bus;
 import org.toursalesmanager.enums.BookingStatus;
 import org.toursalesmanager.dao.TourBookingDAO;
+import org.toursalesmanager.dao.PaymentDAO;
 import org.toursalesmanager.dto.TourPlanDTO;
 import org.toursalesmanager.dto.AccountDTO;
 import org.toursalesmanager.dto.TourBookingDTO;
@@ -14,13 +15,16 @@ import java.time.LocalDateTime;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 
 public class TourBookingBUS {
     ArrayList<TourBookingDTO> dsKHKHTour;
     TourBookingDAO tourBookingDao;
+    PaymentDAO paymentDAO;
 
     public TourBookingBUS() {
         tourBookingDao = new TourBookingDAO();
+        paymentDAO = new PaymentDAO();
         dsKHKHTour = new ArrayList<>(getVisibleBookings());
     }
 
@@ -111,6 +115,33 @@ public class TourBookingBUS {
                 BookingStatus.PENDING.getLabel(),
                 note
         ));
+    }
+
+    public Set<Integer> getCustomerBookingCancellationBlockers() {
+        AccountDTO account = requireCustomerCancellationPermission();
+        return paymentDAO.getBookingCancellationBlockers(getCurrentCustomerId(account));
+    }
+
+    public boolean cancelOwnUnpaidBooking(int idTourBooking) {
+        AccountDTO account = requireCustomerCancellationPermission();
+        boolean cancelled = tourBookingDao.cancelUnpaidCustomerBooking(
+                idTourBooking,
+                getCurrentCustomerId(account),
+                LocalDate.now()
+        );
+        if (cancelled) {
+            getVisibleBookings();
+        }
+        return cancelled;
+    }
+
+    private AccountDTO requireCustomerCancellationPermission() {
+        AccountDTO account = SessionManager.getCurrentAccount();
+        if (account.getRole() != Role.CUSTOMER
+                || !SessionManager.hasPermission(Permission.CANCEL_BOOKING)) {
+            throw new SecurityException("Chỉ khách hàng có quyền mới được hủy phiếu đặt tour.");
+        }
+        return account;
     }
 
     private TourPlanDTO findTourPlan(String idTourPlan) {
