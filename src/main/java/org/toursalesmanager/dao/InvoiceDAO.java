@@ -10,9 +10,13 @@ import java.util.regex.Pattern;
 
 public class InvoiceDAO {
     public ArrayList<InvoiceDTO> getDsHoaDon(){
+        return getDsHoaDon(false);
+    }
+
+    public ArrayList<InvoiceDTO> getDsHoaDon(boolean includeHidden){
         ArrayList<InvoiceDTO> list= new ArrayList<>();
 
-        String sql="SELECT * FROM HoaDon";
+        String sql = "SELECT * FROM HoaDon" + (includeHidden ? "" : " WHERE isDeleted = FALSE");
 
         try(Connection conn= MyConnection.getConnection();
             PreparedStatement ps=conn.prepareStatement(sql);
@@ -43,6 +47,26 @@ public class InvoiceDAO {
             e.printStackTrace();
         }
         return null;
+    }
+
+    public boolean hideInvoice(String idInvoice) {
+        String sql = "UPDATE hoadon SET isDeleted = TRUE WHERE mahd = ? AND isDeleted = FALSE";
+        return updateHiddenStatus(sql, idInvoice);
+    }
+
+    public boolean restoreInvoice(String idInvoice) {
+        String sql = "UPDATE hoadon SET isDeleted = FALSE WHERE mahd = ? AND isDeleted = TRUE";
+        return updateHiddenStatus(sql, idInvoice);
+    }
+
+    private boolean updateHiddenStatus(String sql, String idInvoice) {
+        try (Connection conn = MyConnection.getConnection();
+             PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setString(1, idInvoice);
+            return ps.executeUpdate() == 1;
+        } catch (SQLException e) {
+            throw new IllegalStateException("Không thể cập nhật trạng thái ẩn của hóa đơn.", e);
+        }
     }
 
     public String getNextInvoiceId() {
@@ -83,8 +107,9 @@ public class InvoiceDAO {
         LocalDate ngay =LocalDate.parse(rs.getDate("ngay").toString());
         int soluong=rs.getInt("soluong");
         String makm=rs.getString("makm");
+        boolean hidden = rs.getBoolean("isDeleted");
 
-        return new InvoiceDTO(mahd, makhtour, makhdi, manv,ngay,soluong, makm, tongtien);
+        return new InvoiceDTO(mahd, makhtour, makhdi, manv,ngay,soluong, makm, tongtien, hidden);
     }
 
     public boolean addInvoice(InvoiceDTO hd) {
@@ -127,62 +152,31 @@ public class InvoiceDAO {
     }
 
     public boolean deleteInvoice(InvoiceDTO hd){
-        String sqlct = "Delete from cthoadon where mahd=?";
-        String sql="Delete from hoadon where mahd=?";
+        return hd != null && hideInvoice(hd.getIdInvoice());
+    }
 
-        String sqlHoanVe = "UPDATE kehoachtour SET tongsove = tongsove + ? WHERE makhtour=?";
+    public ArrayList<InvoiceDTO> advanceFinding(String column, String key, boolean includeHidden){
+        ArrayList<InvoiceDTO> ds = new ArrayList<>();
+        String sql = "SELECT * FROM Hoadon WHERE " + column + " LIKE ?"
+                + (includeHidden ? "" : " AND isDeleted = FALSE");
 
-        Connection connection=null;
-        try{
-            connection= MyConnection.getConnection();
-            connection.setAutoCommit(false);
+        try(Connection conn= MyConnection.getConnection();
+            PreparedStatement ps=conn.prepareStatement(sql)){
+            ps.setString(1, "%"+key+"%");
+            ResultSet rs=ps.executeQuery();
 
-            try(PreparedStatement psHoan = connection.prepareStatement(sqlHoanVe)){
-                psHoan.setInt(1, hd.getTickets());
-                psHoan.setString(2, hd.getIdTourPlan());
-                psHoan.executeUpdate();
+            while(rs.next()){
+                ds.add(maptoHd(rs));
             }
-
-            try(PreparedStatement ps=connection.prepareStatement(sqlct)){
-                ps.setString(1, hd.getIdInvoice());
-                ps.executeUpdate();
-            }
-
-            try(PreparedStatement ps=connection.prepareStatement(sql)){
-                ps.setString(1, hd.getIdInvoice());
-                int result=ps.executeUpdate();
-                if(result > 0){
-                    connection.commit();
-                    return true;
-                } else {
-                    connection.rollback();
-                    return false;
-                }
-            }
-        }catch (SQLException ex) {
-            ex.printStackTrace();
-            if(connection!=null){
-                try{
-                    connection.rollback();
-                }catch(SQLException e){
-                    e.printStackTrace();
-                }
-            }
-        }finally{
-            if(connection!=null){
-                try{
-                    connection.setAutoCommit(true);
-                    connection.close();
-                }catch(SQLException e){
-                    e.printStackTrace();
-                }
-            }
+        }catch(SQLException e){
+            e.printStackTrace();
         }
-        return false;
+        return ds;
     }
 
     public boolean updateInvoice(InvoiceDTO hd){
-        String sqlhd ="Update hoadon set makhtour=?,makhangdat=?,manv=?,ngay=?,soluong=?, makm=?,tongtien=? where mahd=?";
+        String sqlhd ="Update hoadon set makhtour=?,makhangdat=?,manv=?,ngay=?,soluong=?, makm=?,tongtien=? "
+                + "where mahd=? AND isDeleted = FALSE";
 
         try(Connection conn= MyConnection.getConnection();
             PreparedStatement ps = conn.prepareStatement(sqlhd)){
@@ -217,13 +211,18 @@ public class InvoiceDAO {
         return gia;
     }
 
-    public ArrayList<InvoiceDTO> advanceFinding(String tencot, String key){
+    public ArrayList<InvoiceDTO> advanceFinding(String column, String key){
+        return advanceFinding(column, key, false);
+    }
+
+    public ArrayList<InvoiceDTO> getHdtheoNgay(java.util.Date ngay, boolean includeHidden){
         ArrayList<InvoiceDTO> ds =new ArrayList<>();
-        String sql ="Select * from Hoadon where "+ tencot +" like ?";
+        String sql ="Select * from Hoadon where ngay=?"
+                + (includeHidden ? "" : " AND isDeleted = FALSE");
 
         try(Connection conn= MyConnection.getConnection();
             PreparedStatement ps=conn.prepareStatement(sql)){
-            ps.setString(1, "%"+key+"%");
+            ps.setDate(1, new java.sql.Date(ngay.getTime()));
             ResultSet rs=ps.executeQuery();
 
             while(rs.next()){
@@ -237,23 +236,7 @@ public class InvoiceDAO {
     }
 
     public ArrayList<InvoiceDTO> getHdtheoNgay(java.util.Date ngay){
-        ArrayList<InvoiceDTO> ds =new ArrayList<>();
-        String sql ="Select * from Hoadon where ngay=?";
-
-        try(Connection conn= MyConnection.getConnection();
-            PreparedStatement ps=conn.prepareStatement(sql)){
-
-            ps.setDate(1, new java.sql.Date(ngay.getTime()));
-            ResultSet rs=ps.executeQuery();
-
-            while(rs.next()){
-                InvoiceDTO hd=maptoHd(rs);
-                ds.add(hd);
-            }
-        }catch(SQLException e){
-            e.printStackTrace();
-        }
-        return ds;
+        return getHdtheoNgay(ngay, false);
     }
 
     public int getTongChiDuKien(LocalDate tungay, LocalDate denngay){

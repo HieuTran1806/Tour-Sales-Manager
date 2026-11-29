@@ -26,9 +26,10 @@ import java.time.format.DateTimeFormatter;
 
 @FieldDefaults(level = AccessLevel.PRIVATE)
 public class InvoicePanel extends JPanel {
-    JButton viewDetailBtn, refreshBtn, editBtn, addBtn, deleteBtn, exportBtn;
+    JButton viewDetailBtn, refreshBtn, editBtn, addBtn, deleteBtn, exportBtn, restoreBtn;
 
     JComboBox<String> cbtim;
+    JCheckBox showHiddenInvoices;
 
     JScrollPane jScrollPane1;
 
@@ -48,6 +49,7 @@ public class InvoicePanel extends JPanel {
     TourPlanBUS tourPlanBUS;
     PromotionBUS promotionBUS;
     StaffBUS staffBUS;
+    boolean canManageInvoice;
 
     public InvoicePanel() {
         bus = new InvoiceBUS();
@@ -59,45 +61,50 @@ public class InvoicePanel extends JPanel {
         model=(DefaultTableModel) tblhoadon.getModel();
         txtday.setVisible(false);
         loadData();
-        TableSelectionHelper.bindButtons(tblhoadon, editBtn, deleteBtn, viewDetailBtn);
+        TableSelectionHelper.onSelectionChanged(tblhoadon, selected -> updateInvoiceActions());
     }
 
     private void loadData(){
         model.setRowCount(0);
 
-        ArrayList<InvoiceDTO> ds = bus.getAllInvoices();
+        ArrayList<InvoiceDTO> ds = bus.getAllInvoices(showHiddenInvoices.isSelected());
         if(ds==null) return;
-        for(InvoiceDTO hd: ds){
-            model.addRow(new Object[]{
-                    hd.getIdInvoice(),hd.getIdTourPlan(),hd.getIdCustomer(),hd.getIdStaff(), DateHelper.toString(hd.getDate()),hd.getTickets(), hd.getIdPromotion(),String.format("%.0f",hd.getCostTotal())
-            });
-        }
+        appendInvoices(ds);
     }
     private void loadData(Date ngay){
         model.setRowCount(0);
 
-        ArrayList<InvoiceDTO> ds =bus.getHDtheongay(ngay);
+        ArrayList<InvoiceDTO> ds =bus.getHDtheongay(ngay, showHiddenInvoices.isSelected());
         if(ds==null) return;
-        for(InvoiceDTO hd: ds){
-            model.addRow(new Object[]{
-                    hd.getIdInvoice(),hd.getIdTourPlan(),hd.getIdCustomer(),hd.getIdStaff(),DateHelper.toString(hd.getDate()),hd.getTickets(),hd.getIdPromotion(),String.format("%.0f",hd.getCostTotal())
-            });
-        }
+        appendInvoices(ds);
     }
     private void loadData(String loai,String key){
         model.setRowCount(0);
 
-        ArrayList<InvoiceDTO> ds =bus.timNangcao(loai, key);
+        ArrayList<InvoiceDTO> ds =bus.timNangcao(loai, key, showHiddenInvoices.isSelected());
         if(ds==null) return;
-        for(InvoiceDTO hd: ds){
+        appendInvoices(ds);
+    }
+
+    private void appendInvoices(ArrayList<InvoiceDTO> invoices) {
+        for (InvoiceDTO invoice : invoices) {
             model.addRow(new Object[]{
-                    hd.getIdInvoice(),hd.getIdTourPlan(),hd.getIdCustomer(),hd.getIdStaff(),DateHelper.toString(hd.getDate()),hd.getTickets(), hd.getIdPromotion(),hd.getCostTotal()
+                    invoice.getIdInvoice(),
+                    invoice.getIdTourPlan(),
+                    invoice.getIdCustomer(),
+                    invoice.getIdStaff(),
+                    DateHelper.toString(invoice.getDate()),
+                    invoice.getTickets(),
+                    invoice.getIdPromotion(),
+                    String.format("%.0f", invoice.getCostTotal()),
+                    invoice.isHidden() ? "Đã xóa" : "Đang hiển thị"
             });
         }
+        updateInvoiceActions();
     }
 
     private void initComponents() {
-        boolean canManageInvoice = SessionManager.hasPermission(Permission.MANAGE_INVOICE);
+        canManageInvoice = SessionManager.hasPermission(Permission.MANAGE_INVOICE);
 
         pnlheader = new JPanel();
         lbname = new JLabel();
@@ -164,6 +171,15 @@ public class InvoicePanel extends JPanel {
         });
         pnlsearch.add(txtday);
 
+        showHiddenInvoices = new JCheckBox("Hiện hóa đơn đã xóa");
+        showHiddenInvoices.setVisible(canManageInvoice);
+        showHiddenInvoices.addActionListener(event -> {
+            txttim.setText("");
+            txtday.setDate(null);
+            loadData();
+        });
+        pnlsearch.add(showHiddenInvoices);
+
         pnlheader.add(pnlsearch, BorderLayout.PAGE_END);
 
         add(pnlheader, BorderLayout.NORTH);
@@ -175,6 +191,12 @@ public class InvoicePanel extends JPanel {
         deleteInvoice();
         deleteBtn.setVisible(canManageInvoice);
         pnlfooter.add(deleteBtn);
+
+        restoreBtn = ButtonFactory.create("Khôi phục hóa đơn", UIColors.EDIT);
+        restoreBtn.setEnabled(false);
+        restoreBtn.setVisible(canManageInvoice);
+        restoreBtn.addActionListener(event -> restoreSelectedInvoice());
+        pnlfooter.add(restoreBtn);
 
         updateInvoice();
         editBtn.setVisible(canManageInvoice);
@@ -200,11 +222,12 @@ public class InvoicePanel extends JPanel {
 
                 },
                 new String [] {
-                        "Mã hóa đơn", "Mã kế hoạch tour", "Mã khách hàng đặt", "Mã nhân viên", "Ngày", "Số lượng", "Khuyến mãi","Tổng tiền"
+                        "Mã hóa đơn", "Mã kế hoạch tour", "Mã khách hàng đặt", "Mã nhân viên",
+                        "Ngày", "Số lượng", "Khuyến mãi", "Tổng tiền", "Trạng thái lưu trữ"
                 }
         ) {
             boolean[] canEdit = new boolean [] {
-                    false, false, false, false, false, false, false, false
+                    false, false, false, false, false, false, false, false, false
             };
 
             public boolean isCellEditable(int rowIndex, int columnIndex) {
@@ -269,22 +292,59 @@ public class InvoicePanel extends JPanel {
                     JOptionPane.showMessageDialog(this, "Vui lòng chọn hóa đơn cần xóa");
                     return;
                 }
-                int cf =JOptionPane.showConfirmDialog(this, "Bạn có muốn xóa không?","Xác nhận",JOptionPane.YES_NO_OPTION);
+                int modelRow = tblhoadon.convertRowIndexToModel(row);
+                String ma = model.getValueAt(modelRow, 0).toString();
+                int cf =JOptionPane.showConfirmDialog(this,
+                        "Xóa hóa đơn " + ma + " khỏi danh sách đang hiển thị?\n"
+                                + "Hóa đơn và chi tiết vẫn được giữ trong cơ sở dữ liệu "
+                                + "và vẫn được tính vào báo cáo.",
+                        "Xác nhận xóa hóa đơn",JOptionPane.YES_NO_OPTION);
                 if(cf==JOptionPane.YES_OPTION){
-                    String ma = tblhoadon.getValueAt(row, 0).toString();
                     if(bus.deleteInvoice(ma)){
-                        DefaultTableModel model=(DefaultTableModel) tblhoadon.getModel();
-
-                        model.removeRow(row);
                         loadData();
-                        JOptionPane.showMessageDialog(this, "Xóa thành công");
+                        JOptionPane.showMessageDialog(this, "Đã xóa hóa đơn khỏi danh sách. Có thể xem và khôi phục bằng bộ lọc hóa đơn đã xóa.");
+                    } else {
+                        JOptionPane.showMessageDialog(this, "Không thể xóa hóa đơn. Có thể hóa đơn đã được xóa.",
+                                "Không thể xóa hóa đơn", JOptionPane.WARNING_MESSAGE);
                     }
-
                 }
             }catch(Exception ex){
-                ex.printStackTrace();
+                JOptionPane.showMessageDialog(this, ex.getMessage(), "Lỗi", JOptionPane.ERROR_MESSAGE);
             }
         });
+    }
+
+    private void restoreSelectedInvoice() {
+        if (!requireManagePermission()) {
+            return;
+        }
+        int row = tblhoadon.getSelectedRow();
+        if (row < 0 || !showHiddenInvoices.isSelected()) {
+            return;
+        }
+        int modelRow = tblhoadon.convertRowIndexToModel(row);
+        String invoiceId = model.getValueAt(modelRow, 0).toString();
+        if (!"Đã xóa".equals(model.getValueAt(modelRow, 8))) {
+            return;
+        }
+
+        int confirm = JOptionPane.showConfirmDialog(this,
+                "Khôi phục hóa đơn " + invoiceId + " về danh sách đang hiển thị?",
+                "Xác nhận khôi phục hóa đơn", JOptionPane.YES_NO_OPTION);
+        if (confirm != JOptionPane.YES_OPTION) {
+            return;
+        }
+        try {
+            if (bus.restoreInvoice(invoiceId)) {
+                loadData();
+                JOptionPane.showMessageDialog(this, "Đã khôi phục hóa đơn thành công.");
+            } else {
+                JOptionPane.showMessageDialog(this, "Không thể khôi phục hóa đơn.",
+                        "Lỗi", JOptionPane.ERROR_MESSAGE);
+            }
+        } catch (RuntimeException e) {
+            JOptionPane.showMessageDialog(this, e.getMessage(), "Lỗi", JOptionPane.ERROR_MESSAGE);
+        }
     }
 
     private void updateInvoice(){
@@ -300,14 +360,17 @@ public class InvoicePanel extends JPanel {
                 JOptionPane.showMessageDialog(this, "Vui lòng chọn dòng cần sửa");
                 return;
             }
-            String ma =tblhoadon.getValueAt(row, 0).toString().trim();
+            int modelRow = tblhoadon.convertRowIndexToModel(row);
+            String ma =model.getValueAt(modelRow, 0).toString().trim();
             InvoiceDTO hd=bus.getInvoiceById(ma);
-            if(hd!=null){
+            if(hd!=null && !hd.isHidden()){
                 InvoiceDialog hdd=new InvoiceDialog(bus, tourPlanBUS, customerBUS,
                         promotionBUS, staffBUS, hd);
                 hdd.setModal(true);
                 hdd.setVisible(true);
                 loadData();
+            } else if (hd != null) {
+                JOptionPane.showMessageDialog(this, "Hóa đơn đã ẩn không thể chỉnh sửa.");
             }else{
                 JOptionPane.showMessageDialog(this, "Không tìm thấy dữ liệu hóa đơn");
             }
@@ -319,7 +382,8 @@ public class InvoicePanel extends JPanel {
         viewDetailBtn.addActionListener(v -> {
             int row=tblhoadon.getSelectedRow();
             if(row!=-1){
-                String ma =tblhoadon.getValueAt(row, 0).toString().trim();
+                int modelRow = tblhoadon.convertRowIndexToModel(row);
+                String ma =model.getValueAt(modelRow, 0).toString().trim();
                 NhapCTHD nhap=new NhapCTHD(ma);
                 nhap.setModal(true);
                 nhap.setVisible(true);
@@ -386,7 +450,8 @@ public class InvoicePanel extends JPanel {
         if(row == -1) {
             return;
         }
-        String ma =tblhoadon.getValueAt(row, 0).toString().trim();
+        int modelRow = tblhoadon.convertRowIndexToModel(row);
+        String ma =model.getValueAt(modelRow, 0).toString().trim();
         if(evt.getClickCount()==2){
             int cf=JOptionPane.showConfirmDialog(this, "Bạn có muốn xuất excel dòng này không?");
             if(cf==JOptionPane.YES_OPTION){
@@ -403,5 +468,22 @@ public class InvoicePanel extends JPanel {
             return false;
         }
         return true;
+    }
+
+    private void updateInvoiceActions() {
+        int row = tblhoadon.getSelectedRow();
+        if (row < 0) {
+            editBtn.setEnabled(false);
+            deleteBtn.setEnabled(false);
+            viewDetailBtn.setEnabled(false);
+            restoreBtn.setEnabled(false);
+            return;
+        }
+        int modelRow = tblhoadon.convertRowIndexToModel(row);
+        boolean hidden = "Đã xóa".equals(model.getValueAt(modelRow, 8));
+        editBtn.setEnabled(canManageInvoice && !hidden);
+        deleteBtn.setEnabled(canManageInvoice && !hidden);
+        viewDetailBtn.setEnabled(true);
+        restoreBtn.setEnabled(canManageInvoice && hidden && showHiddenInvoices.isSelected());
     }
 }

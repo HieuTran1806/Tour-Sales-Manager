@@ -28,6 +28,13 @@ public class InvoiceBUS {
         return ds;
     }
 
+    public ArrayList<InvoiceDTO> getAllInvoices(boolean includeHidden) {
+        if (includeHidden) {
+            requireManagePermission();
+        }
+        return dao.getDsHoaDon(includeHidden);
+    }
+
     public boolean invoiceExisted(InvoiceDTO h){
         if (h == null || h.getIdInvoice() == null) {
             return false;
@@ -35,8 +42,15 @@ public class InvoiceBUS {
         return dao.getInvoiceById(h.getIdInvoice()) != null;
     }
 
-    public InvoiceDTO getInvoiceById(String mahd){
-        return mahd == null ? null : dao.getInvoiceById(mahd);
+    public InvoiceDTO getInvoiceById(String id){
+        if (id == null) {
+            return null;
+        }
+        InvoiceDTO invoice = dao.getInvoiceById(id);
+        return invoice != null && invoice.isHidden()
+                && !SessionManager.hasPermission(Permission.MANAGE_INVOICE)
+                ? null
+                : invoice;
     }
 
     public String getNextInvoiceId() {
@@ -114,21 +128,31 @@ public class InvoiceBUS {
         }
     }
 
-    public boolean deleteInvoice(String mahd){
+    public boolean deleteInvoice(String id){
         requireManagePermission();
 
-        InvoiceDTO hd=dao.getInvoiceById(mahd);
-        if(hd==null){
+        InvoiceDTO hd=dao.getInvoiceById(id);
+        if(hd==null || hd.isHidden()){
             return false;
         }
 
-        if (!dao.deleteInvoice(hd)) {
+        if (!dao.hideInvoice(id)) {
             return false;
         }
         if (ds != null) {
-            ds.removeIf(invoice -> invoice.getIdInvoice().equals(mahd));
+            ds.removeIf(invoice -> invoice.getIdInvoice().equals(id));
         }
         return true;
+    }
+
+    public boolean restoreInvoice(String id) {
+        requireManagePermission();
+        InvoiceDTO invoice = dao.getInvoiceById(id);
+        boolean restored = invoice != null && invoice.isHidden() && dao.restoreInvoice(id);
+        if (restored) {
+            ds = null;
+        }
+        return restored;
     }
 
     public boolean updateInvoice(InvoiceDTO hd){
@@ -139,7 +163,8 @@ public class InvoiceBUS {
         if(!invoiceExisted(hd)){
             return false;
         }
-        if(dao.getInvoiceById(hd.getIdInvoice())!=null){
+        InvoiceDTO existingInvoice = dao.getInvoiceById(hd.getIdInvoice());
+        if(existingInvoice != null && !existingInvoice.isHidden()){
 
 
             boolean kt=dao.updateInvoice(hd);
@@ -157,8 +182,15 @@ public class InvoiceBUS {
     }
 
     public ArrayList<InvoiceDTO> timNangcao(String loai, String key){
+        return timNangcao(loai, key, false);
+    }
+
+    public ArrayList<InvoiceDTO> timNangcao(String loai, String key, boolean includeHidden){
+        if (includeHidden) {
+            requireManagePermission();
+        }
         if(key.trim().isEmpty()){
-            return getAllInvoices();
+            return getAllInvoices(includeHidden);
         }
         String tencot="";
         if(loai.equals("Mã hóa đơn")){
@@ -172,16 +204,23 @@ public class InvoiceBUS {
         }else if(loai.equals("Mã nhân viên")){
             tencot="manv";
         }
-        ArrayList<InvoiceDTO> ds =dao.advanceFinding(tencot, key);
+        ArrayList<InvoiceDTO> ds =dao.advanceFinding(tencot, key, includeHidden);
         return ds;
     }
 
     public ArrayList<InvoiceDTO> getHDtheongay(Date ngay){
+        return getHDtheongay(ngay, false);
+    }
+
+    public ArrayList<InvoiceDTO> getHDtheongay(Date ngay, boolean includeHidden){
+        if (includeHidden) {
+            requireManagePermission();
+        }
         if(ngay==null){
-            return ds;
+            return getAllInvoices(includeHidden);
         }
         else{
-            return dao.getHdtheoNgay(ngay);
+            return dao.getHdtheoNgay(ngay, includeHidden);
         }
     }
 
